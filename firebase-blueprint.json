@@ -1,0 +1,259 @@
+{
+  "entities": {
+    "User": {
+      "title": "User",
+      "description": "Profil d'un utilisateur (mandataire immobilier ou administrateur des équipes Tours et Rouen).",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Identifiant unique du compte (Firebase Auth UID ou identifiant géré)."
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 150,
+          "description": "Adresse e-mail professionnelle de l'utilisateur."
+        },
+        "fullName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100,
+          "description": "Nom complet affiché dans les tableaux et graphiques."
+        },
+        "role": {
+          "type": "string",
+          "enum": ["admin", "mandataire"],
+          "description": "Rôle d'accès (mandataire ou administrateur)."
+        },
+        "approvalStatus": {
+          "type": "string",
+          "enum": ["pending", "approved", "rejected"],
+          "description": "Statut de validation du compte par l'administrateur."
+        },
+        "team": {
+          "type": "string",
+          "enum": ["tours", "rouen"],
+          "description": "Équipe de rattachement du mandataire (Tours par défaut pour les comptes existants, ou Rouen)."
+        },
+        "sector": {
+          "type": "string",
+          "maxLength": 80,
+          "description": "Secteur géographique d'intervention (Tours ou Rouen)."
+        },
+        "active": {
+          "type": "boolean",
+          "description": "Indique si le mandataire est actif dans le suivi."
+        },
+        "isManaged": {
+          "type": "boolean",
+          "description": "Indique si la fiche a été pré-créée par un administrateur."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Horodatage serveur de création."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Horodatage serveur de dernière mise à jour."
+        }
+      },
+      "required": ["uid", "email", "fullName", "role", "sector", "active", "isManaged", "createdAt", "updatedAt"]
+    },
+    "Admin": {
+      "title": "Admin",
+      "description": "Registre des comptes disposant des droits d'administration globaux.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "UID Firebase de l'administrateur."
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 150,
+          "description": "E-mail de l'administrateur."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Horodatage serveur de création."
+        }
+      },
+      "required": ["uid", "email", "createdAt"]
+    },
+    "DailyActivity": {
+      "title": "DailyActivity",
+      "description": "Relevé quotidien d'activité d'un mandataire pour une date donnée (source unique pour les vues semaine et mois).",
+      "type": "object",
+      "properties": {
+        "ownerUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Identifiant du mandataire propriétaire de la saisie."
+        },
+        "team": {
+          "type": "string",
+          "enum": ["tours", "rouen"],
+          "description": "Équipe du mandataire lors de la saisie (Tours par défaut)."
+        },
+        "date": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 10,
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+          "description": "Date au format ISO YYYY-MM-DD."
+        },
+        "monthKey": {
+          "type": "string",
+          "minLength": 7,
+          "maxLength": 7,
+          "pattern": "^\\d{4}-\\d{2}$",
+          "description": "Clé mensuelle YYYY-MM dérivée de la date."
+        },
+        "recommandations": { "type": "number" },
+        "rdvPoses": { "type": "number" },
+        "rdvVus": { "type": "number" },
+        "r2Vendus": { "type": "number" },
+        "r2Realises": { "type": "number" },
+        "chiffreAffaires": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "ownerUid",
+        "date",
+        "monthKey",
+        "recommandations",
+        "rdvPoses",
+        "rdvVus",
+        "r2Vendus",
+        "r2Realises",
+        "chiffreAffaires",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Mission": {
+      "title": "Mission",
+      "description": "Mission personnalisée assignée par l'administrateur à un mandataire.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 140 },
+        "description": { "type": "string", "maxLength": 1500 },
+        "assignedToUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "assignedToName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "team": { "type": "string", "enum": ["tours", "rouen"] },
+        "createdByUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "status": { "type": "string", "enum": ["todo", "in_progress", "done"] },
+        "createdDate": { "type": "string", "minLength": 10, "maxLength": 10, "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+        "dueDate": { "type": "string", "maxLength": 10 },
+        "completionComment": { "type": "string", "maxLength": 800 },
+        "completedAt": { "type": "string", "maxLength": 10 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id", "title", "description", "assignedToUid", "assignedToName",
+        "createdByUid", "status", "createdDate", "dueDate",
+        "completionComment", "completedAt", "createdAt", "updatedAt"
+      ]
+    },
+    "Goal": {
+      "title": "Goal",
+      "description": "Objectif individuel quotidien, hebdomadaire ou mensuel défini pour un mandataire.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "team": { "type": "string", "enum": ["tours", "rouen"] },
+        "kpiKey": { "type": "string", "enum": ["recommandations", "rdvPoses", "rdvVus", "r2Vendus", "r2Realises", "chiffreAffaires"] },
+        "periodType": { "type": "string", "enum": ["daily", "weekly", "monthly"] },
+        "targetValue": { "type": "number" },
+        "active": { "type": "boolean" },
+        "createdByUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerUid", "ownerName", "kpiKey", "periodType", "targetValue", "active", "createdByUid", "createdAt", "updatedAt"]
+    },
+    "Announcement": {
+      "title": "Announcement",
+      "description": "Actualité ou annonce d'équipe publiée par l'administrateur.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "message": { "type": "string", "minLength": 1, "maxLength": 3000 },
+        "importance": { "type": "string", "enum": ["normal", "important"] },
+        "targetTeam": { "type": "string", "enum": ["all", "tours", "rouen"] },
+        "publishedDate": { "type": "string", "minLength": 10, "maxLength": 10, "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+        "authorUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "authorName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "title", "message", "importance", "publishedDate", "authorUid", "authorName", "createdAt", "updatedAt"]
+    },
+    "Notification": {
+      "title": "Notification",
+      "description": "Notification applicative ciblée par utilisateur ou pour l'administration.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "recipientUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "recipientRole": { "type": "string", "enum": ["admin", "mandataire"] },
+        "type": { "type": "string", "enum": ["mission_new", "mission_updated", "announcement", "goal_new", "account_pending", "account_status"] },
+        "title": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "body": { "type": "string", "minLength": 1, "maxLength": 500 },
+        "read": { "type": "boolean" },
+        "relatedId": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "recipientUid", "recipientRole", "type", "title", "body", "read", "relatedId", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/User" },
+      "description": "Profils des mandataires et administrateurs, incluant le statut de validation."
+    },
+    "/admins/{adminId}": {
+      "schema": { "$ref": "#/entities/Admin" },
+      "description": "Liste des administrateurs autorisés pour vérification RBAC côté règles."
+    },
+    "/daily_activities/{activityId}": {
+      "schema": { "$ref": "#/entities/DailyActivity" },
+      "description": "Activités quotidiennes indexées par {ownerUid}_{date}, strictement cloisonnées par mandataire validé."
+    },
+    "/missions/{missionId}": {
+      "schema": { "$ref": "#/entities/Mission" },
+      "description": "Missions personnalisées assignées aux mandataires par l'administrateur."
+    },
+    "/goals/{goalId}": {
+      "schema": { "$ref": "#/entities/Goal" },
+      "description": "Objectifs individuels quotidiens, hebdomadaires et mensuels."
+    },
+    "/announcements/{announcementId}": {
+      "schema": { "$ref": "#/entities/Announcement" },
+      "description": "Actualités et annonces d'équipe visibles par tous les membres validés."
+    },
+    "/notifications/{notificationId}": {
+      "schema": { "$ref": "#/entities/Notification" },
+      "description": "Notifications en temps réel pour les mandataires et les administrateurs."
+    }
+  }
+}

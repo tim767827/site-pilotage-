@@ -1,0 +1,507 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global Safety Net (Default Deny)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Global Helpers ---
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isEmailVerified() {
+      return request.auth.token.email_verified == true;
+    }
+
+    function isBootstrappedAdminEmail() {
+      return isSignedIn()
+        && isEmailVerified()
+        && request.auth.token.email is string
+        && (request.auth.token.email == 'Timeo.corbard@gmail.com'
+          || request.auth.token.email == 'timeo.corbard@gmail.com');
+    }
+
+    function isAdmin() {
+      return isSignedIn()
+        && isEmailVerified()
+        && (isBootstrappedAdminEmail()
+          || exists(/databases/$(database)/documents/admins/$(request.auth.uid)));
+    }
+
+    function isOwner(uid) {
+      return isSignedIn() && isEmailVerified() && request.auth.uid == uid;
+    }
+
+    // Checks that the signed-in user is either an admin or an approved active mandataire.
+    // Accounts created before approvalStatus existed remain valid (backward compatibility).
+    function isApprovedUser() {
+      return isAdmin() || (
+        isSignedIn()
+        && isEmailVerified()
+        && exists(/databases/$(database)/documents/users/$(request.auth.uid))
+        && (
+          !('approvalStatus' in get(/databases/$(database)/documents/users/$(request.auth.uid)).data)
+          || get(/databases/$(database)/documents/users/$(request.auth.uid)).data.approvalStatus == 'approved'
+        )
+        && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.active == true
+      );
+    }
+
+    function isValidTeam(t) {
+      return t is string && t in ['tours', 'rouen'];
+    }
+
+    function isValidAnnouncementTeam(t) {
+      return t is string && t in ['all', 'tours', 'rouen'];
+    }
+
+    function userTeam() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('team', 'tours');
+    }
+
+    // --- Validation Blueprints ---
+    function isValidUser(data) {
+      return data.keys().hasAll([
+          'uid', 'email', 'fullName', 'role', 'sector', 'active', 'isManaged', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'uid', 'email', 'fullName', 'role', 'sector', 'team', 'active', 'isManaged', 'approvalStatus', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.uid)
+        && data.email is string
+        && data.email.size() >= 3
+        && data.email.size() <= 150
+        && data.email.matches('^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$')
+        && data.fullName is string
+        && data.fullName.size() >= 1
+        && data.fullName.size() <= 100
+        && data.role is string
+        && (data.role == 'admin' || data.role == 'mandataire')
+        && (!('approvalStatus' in data) || (data.approvalStatus is string && data.approvalStatus in ['pending', 'approved', 'rejected']))
+        && (!('team' in data) || isValidTeam(data.team))
+        && data.sector is string
+        && data.sector.size() <= 80
+        && data.active is bool
+        && data.isManaged is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAdmin(data) {
+      return data.keys().hasAll(['uid', 'email', 'createdAt'])
+        && data.keys().hasOnly(['uid', 'email', 'createdAt'])
+        && isValidId(data.uid)
+        && data.email is string
+        && data.email.size() >= 3
+        && data.email.size() <= 150
+        && data.createdAt is timestamp;
+    }
+
+    function isValidDailyActivity(data) {
+      return data.keys().hasAll([
+          'ownerUid', 'date', 'monthKey',
+          'recommandations', 'rdvPoses', 'rdvVus', 'r2Vendus', 'r2Realises', 'chiffreAffaires',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerUid', 'team', 'date', 'monthKey',
+          'recommandations', 'rdvPoses', 'rdvVus', 'r2Vendus', 'r2Realises', 'chiffreAffaires',
+          'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.ownerUid)
+        && (!('team' in data) || isValidTeam(data.team))
+        && data.date is string
+        && data.date.size() == 10
+        && data.date.matches('^\\d{4}-\\d{2}-\\d{2}$')
+        && data.monthKey is string
+        && data.monthKey.size() == 7
+        && data.monthKey.matches('^\\d{4}-\\d{2}$')
+        && data.date[0:7] == data.monthKey
+        && data.recommandations is number && data.recommandations >= 0 && data.recommandations <= 10000
+        && data.rdvPoses is number && data.rdvPoses >= 0 && data.rdvPoses <= 10000
+        && data.rdvVus is number && data.rdvVus >= 0 && data.rdvVus <= 10000
+        && data.r2Vendus is number && data.r2Vendus >= 0 && data.r2Vendus <= 10000
+        && data.r2Realises is number && data.r2Realises >= 0 && data.r2Realises <= 10000
+        && data.chiffreAffaires is number && data.chiffreAffaires >= 0 && data.chiffreAffaires <= 100000000
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidMission(data) {
+      return data.keys().hasAll([
+          'id', 'title', 'description', 'assignedToUid', 'assignedToName',
+          'createdByUid', 'status', 'createdDate', 'dueDate',
+          'completionComment', 'completedAt', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'title', 'description', 'assignedToUid', 'assignedToName', 'team',
+          'createdByUid', 'status', 'createdDate', 'dueDate',
+          'completionComment', 'completedAt', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.id)
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 140
+        && data.description is string && data.description.size() <= 1500
+        && isValidId(data.assignedToUid)
+        && data.assignedToName is string && data.assignedToName.size() >= 1 && data.assignedToName.size() <= 100
+        && (!('team' in data) || isValidTeam(data.team))
+        && isValidId(data.createdByUid)
+        && data.status is string && data.status in ['todo', 'in_progress', 'done']
+        && data.createdDate is string && data.createdDate.size() == 10 && data.createdDate.matches('^\\d{4}-\\d{2}-\\d{2}$')
+        && data.dueDate is string && (data.dueDate == '' || (data.dueDate.size() == 10 && data.dueDate.matches('^\\d{4}-\\d{2}-\\d{2}$')))
+        && data.completionComment is string && data.completionComment.size() <= 800
+        && data.completedAt is string && (data.completedAt == '' || (data.completedAt.size() == 10 && data.completedAt.matches('^\\d{4}-\\d{2}-\\d{2}$')))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidGoal(data) {
+      return data.keys().hasAll([
+          'id', 'ownerUid', 'ownerName', 'kpiKey', 'periodType', 'targetValue', 'active', 'createdByUid', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'ownerUid', 'ownerName', 'team', 'kpiKey', 'periodType', 'targetValue', 'active', 'createdByUid', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.id)
+        && isValidId(data.ownerUid)
+        && data.ownerName is string && data.ownerName.size() >= 1 && data.ownerName.size() <= 100
+        && (!('team' in data) || isValidTeam(data.team))
+        && data.kpiKey is string && data.kpiKey in ['recommandations', 'rdvPoses', 'rdvVus', 'r2Vendus', 'r2Realises', 'chiffreAffaires']
+        && data.periodType is string && data.periodType in ['daily', 'weekly', 'monthly']
+        && data.targetValue is number && data.targetValue > 0 && data.targetValue <= 100000000
+        && data.active is bool
+        && isValidId(data.createdByUid)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAnnouncement(data) {
+      return data.keys().hasAll([
+          'id', 'title', 'message', 'importance', 'publishedDate', 'authorUid', 'authorName', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'title', 'message', 'importance', 'targetTeam', 'publishedDate', 'authorUid', 'authorName', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.id)
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 160
+        && data.message is string && data.message.size() >= 1 && data.message.size() <= 3000
+        && data.importance is string && data.importance in ['normal', 'important']
+        && (!('targetTeam' in data) || isValidAnnouncementTeam(data.targetTeam))
+        && data.publishedDate is string && data.publishedDate.size() == 10 && data.publishedDate.matches('^\\d{4}-\\d{2}-\\d{2}$')
+        && isValidId(data.authorUid)
+        && data.authorName is string && data.authorName.size() >= 1 && data.authorName.size() <= 100
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidNotification(data) {
+      return data.keys().hasAll([
+          'id', 'recipientUid', 'recipientRole', 'type', 'title', 'body', 'read', 'relatedId', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'recipientUid', 'recipientRole', 'type', 'title', 'body', 'read', 'relatedId', 'createdAt'
+        ])
+        && isValidId(data.id)
+        && isValidId(data.recipientUid)
+        && data.recipientRole is string && data.recipientRole in ['admin', 'mandataire']
+        && data.type is string && data.type in ['mission_new', 'mission_updated', 'announcement', 'goal_new', 'account_pending', 'account_status']
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 160
+        && data.body is string && data.body.size() >= 1 && data.body.size() <= 500
+        && data.read is bool
+        && data.relatedId is string && data.relatedId.size() <= 128
+        && data.createdAt is timestamp;
+    }
+
+    // --- Collection: /admins/{adminId} ---
+    match /admins/{adminId} {
+      allow get: if isSignedIn() && isEmailVerified() && isValidId(adminId) && (isOwner(adminId) || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isSignedIn()
+        && isEmailVerified()
+        && isValidId(adminId)
+        && isValidAdmin(incoming())
+        && incoming().uid == adminId
+        && incoming().createdAt == request.time
+        && (isAdmin() || (isBootstrappedAdminEmail() && adminId == request.auth.uid));
+      allow update: if false;
+      allow delete: if isAdmin() && isValidId(adminId) && adminId != request.auth.uid;
+    }
+
+    // --- Collection: /users/{userId} ---
+    match /users/{userId} {
+      allow get: if isSignedIn() && isEmailVerified() && isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin() || (isSignedIn() && isEmailVerified() && resource.data.uid == request.auth.uid);
+
+      allow create: if isSignedIn()
+        && isEmailVerified()
+        && isValidId(userId)
+        && isValidUser(incoming())
+        && incoming().uid == userId
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin()
+          || (
+            userId == request.auth.uid
+            && incoming().isManaged == false
+            && (
+              (incoming().role == 'admin' && isBootstrappedAdminEmail() && incoming().active == true && incoming().approvalStatus == 'approved')
+              || (incoming().role == 'mandataire' && incoming().active == false && incoming().approvalStatus == 'pending')
+            )
+          )
+        );
+
+      allow update: if isSignedIn()
+        && isEmailVerified()
+        && isValidId(userId)
+        && isValidUser(incoming())
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['email', 'fullName', 'role', 'sector', 'team', 'active', 'isManaged', 'approvalStatus', 'updatedAt']))
+          || (
+            isOwner(userId)
+            && isApprovedUser()
+            && incoming().role == existing().role
+            && incoming().email == existing().email
+            && incoming().active == existing().active
+            && incoming().isManaged == existing().isManaged
+            && (
+              (!('approvalStatus' in existing()) && !('approvalStatus' in incoming()))
+              || (incoming().approvalStatus == existing().approvalStatus)
+            )
+            && (
+              (!('team' in existing()) && !('team' in incoming()))
+              || ('team' in existing() && 'team' in incoming() && incoming().team == existing().team)
+            )
+            && incoming().diff(existing()).affectedKeys().hasOnly(['fullName', 'sector', 'updatedAt'])
+          )
+        );
+
+      allow delete: if isAdmin() && isValidId(userId) && userId != request.auth.uid;
+    }
+
+    // --- Collection: /daily_activities/{activityId} ---
+    match /daily_activities/{activityId} {
+      allow get: if isSignedIn()
+        && isEmailVerified()
+        && isValidId(activityId)
+        && (isAdmin() || (isApprovedUser() && resource.data.ownerUid == request.auth.uid));
+
+      allow list: if isAdmin()
+        || (isApprovedUser() && resource.data.ownerUid == request.auth.uid);
+
+      allow create: if isSignedIn()
+        && isEmailVerified()
+        && isValidId(activityId)
+        && isValidDailyActivity(incoming())
+        && activityId == (incoming().ownerUid + '_' + incoming().date)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin()
+          || (
+            isApprovedUser()
+            && incoming().ownerUid == request.auth.uid
+            && (!('team' in incoming()) || incoming().team == userTeam())
+          )
+        );
+
+      allow update: if isSignedIn()
+        && isEmailVerified()
+        && isValidId(activityId)
+        && isValidDailyActivity(incoming())
+        && incoming().ownerUid == existing().ownerUid
+        && incoming().date == existing().date
+        && incoming().monthKey == existing().monthKey
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly([
+            'recommandations', 'rdvPoses', 'rdvVus', 'r2Vendus', 'r2Realises', 'chiffreAffaires', 'team', 'updatedAt'
+          ]))
+          || (
+            isApprovedUser()
+            && existing().ownerUid == request.auth.uid
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'recommandations', 'rdvPoses', 'rdvVus', 'r2Vendus', 'r2Realises', 'chiffreAffaires', 'updatedAt'
+            ])
+          )
+        );
+
+      allow delete: if isSignedIn()
+        && isEmailVerified()
+        && isValidId(activityId)
+        && (isAdmin() || (isApprovedUser() && resource.data.ownerUid == request.auth.uid));
+    }
+
+    // --- Collection: /missions/{missionId} ---
+    match /missions/{missionId} {
+      allow get: if isSignedIn()
+        && isEmailVerified()
+        && isValidId(missionId)
+        && (isAdmin() || (isApprovedUser() && resource.data.assignedToUid == request.auth.uid));
+
+      allow list: if isAdmin()
+        || (isApprovedUser() && resource.data.assignedToUid == request.auth.uid);
+
+      allow create: if isAdmin()
+        && isValidId(missionId)
+        && isValidMission(incoming())
+        && incoming().id == missionId
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isSignedIn()
+        && isEmailVerified()
+        && isValidId(missionId)
+        && isValidMission(incoming())
+        && incoming().id == existing().id
+        && incoming().createdByUid == existing().createdByUid
+        && incoming().createdDate == existing().createdDate
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin()
+          || (
+            isApprovedUser()
+            && existing().assignedToUid == request.auth.uid
+            && incoming().assignedToUid == existing().assignedToUid
+            && incoming().assignedToName == existing().assignedToName
+            && incoming().title == existing().title
+            && incoming().description == existing().description
+            && incoming().dueDate == existing().dueDate
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'status', 'completionComment', 'completedAt', 'updatedAt'
+            ])
+          )
+        );
+
+      allow delete: if isAdmin() && isValidId(missionId);
+    }
+
+    // --- Collection: /goals/{goalId} ---
+    match /goals/{goalId} {
+      allow get: if isSignedIn()
+        && isEmailVerified()
+        && isValidId(goalId)
+        && (isAdmin() || (isApprovedUser() && resource.data.ownerUid == request.auth.uid));
+
+      allow list: if isAdmin()
+        || (isApprovedUser() && resource.data.ownerUid == request.auth.uid);
+
+      allow create: if isAdmin()
+        && isValidId(goalId)
+        && isValidGoal(incoming())
+        && incoming().id == goalId
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isAdmin()
+        && isValidId(goalId)
+        && isValidGoal(incoming())
+        && incoming().id == existing().id
+        && incoming().ownerUid == existing().ownerUid
+        && incoming().createdByUid == existing().createdByUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time;
+
+      allow delete: if isAdmin() && isValidId(goalId);
+    }
+
+    // --- Collection: /announcements/{announcementId} ---
+    match /announcements/{announcementId} {
+      allow get: if isValidId(announcementId) && isApprovedUser();
+      allow list: if isApprovedUser();
+
+      allow create: if isAdmin()
+        && isValidId(announcementId)
+        && isValidAnnouncement(incoming())
+        && incoming().id == announcementId
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isAdmin()
+        && isValidId(announcementId)
+        && isValidAnnouncement(incoming())
+        && incoming().id == existing().id
+        && incoming().authorUid == existing().authorUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time;
+
+      allow delete: if isAdmin() && isValidId(announcementId);
+    }
+
+    // --- Collection: /notifications/{notificationId} ---
+    match /notifications/{notificationId} {
+      allow get: if isSignedIn()
+        && isEmailVerified()
+        && isValidId(notificationId)
+        && (
+          isAdmin()
+          || (isApprovedUser() && resource.data.recipientUid == request.auth.uid)
+        );
+
+      allow list: if isAdmin()
+        || (isApprovedUser() && resource.data.recipientUid == request.auth.uid);
+
+      allow create: if isSignedIn()
+        && isEmailVerified()
+        && isValidId(notificationId)
+        && isValidNotification(incoming())
+        && incoming().id == notificationId
+        && incoming().createdAt == request.time
+        && (
+          isAdmin()
+          || (
+            notificationId == ('account_pending_' + request.auth.uid)
+            && incoming().recipientUid == 'ADMIN_BROADCAST'
+            && incoming().recipientRole == 'admin'
+            && incoming().type == 'account_pending'
+            && incoming().relatedId == request.auth.uid
+            && incoming().read == false
+          )
+        );
+
+      allow update: if isSignedIn()
+        && isEmailVerified()
+        && isValidId(notificationId)
+        && isValidNotification(incoming())
+        && incoming().id == existing().id
+        && incoming().recipientUid == existing().recipientUid
+        && incoming().recipientRole == existing().recipientRole
+        && incoming().type == existing().type
+        && incoming().title == existing().title
+        && incoming().body == existing().body
+        && incoming().relatedId == existing().relatedId
+        && incoming().createdAt == existing().createdAt
+        && incoming().diff(existing()).affectedKeys().hasOnly(['read'])
+        && (
+          isAdmin()
+          || (isApprovedUser() && existing().recipientUid == request.auth.uid)
+        );
+
+      allow delete: if isSignedIn()
+        && isEmailVerified()
+        && isValidId(notificationId)
+        && (
+          isAdmin()
+          || (isApprovedUser() && resource.data.recipientUid == request.auth.uid)
+        );
+    }
+  }
+}

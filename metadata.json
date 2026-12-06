@@ -1,0 +1,6 @@
+{
+  "name": "Valoire Pilotage — Suivi d'Activité Immobilier",
+  "description": "Plateforme de pilotage d'activité quotidienne et tableau de bord analytique pour une équipe de mandataires immobiliers à Tours.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
