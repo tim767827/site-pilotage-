@@ -8,7 +8,7 @@ service cloud.firestore {
 
     // --- Global Helpers ---
     function isValidId(id) {
-      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+      return id is string && id.matches('^[a-zA-Z0-9_\\-]{1,128}$');
     }
 
     function incoming() {
@@ -49,16 +49,17 @@ service cloud.firestore {
     // Checks that the signed-in user is either an admin or an approved active mandataire.
     // Accounts created before approvalStatus existed remain valid (backward compatibility).
     function isApprovedUser() {
-      return isAdmin() || (
-        isSignedIn()
+      return isAdmin() || isApprovedMandataire();
+    }
+
+    function isApprovedMandataire() {
+      let userPath = /databases/$(database)/documents/users/$(request.auth.uid);
+      let profile = get(userPath).data;
+      return isSignedIn()
         && isEmailVerified()
-        && exists(/databases/$(database)/documents/users/$(request.auth.uid))
-        && (
-          !('approvalStatus' in get(/databases/$(database)/documents/users/$(request.auth.uid)).data)
-          || get(/databases/$(database)/documents/users/$(request.auth.uid)).data.approvalStatus == 'approved'
-        )
-        && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.active == true
-      );
+        && exists(userPath)
+        && profile.get('approvalStatus', 'approved') == 'approved'
+        && profile.active == true;
     }
 
     function isValidTeam(t) {
@@ -502,6 +503,469 @@ service cloud.firestore {
           isAdmin()
           || (isApprovedUser() && resource.data.recipientUid == request.auth.uid)
         );
+    }
+
+    // =====================================================================
+    // AGENDA & SUIVI DES RENDEZ-VOUS / SUIVI DES R2 (Rouen & Tours)
+    // =====================================================================
+
+    function isIsoDate(s) {
+      return s is string && s.matches('^\\d{4}-\\d{2}-\\d{2}$');
+    }
+
+    function isOptIsoDate(s) {
+      return s is string && s.matches('^(\\d{4}-\\d{2}-\\d{2})?$');
+    }
+
+    function isOptTime(s) {
+      return s is string && s.matches('^(\\d{2}:\\d{2})?$');
+    }
+
+    function isStr(s, max) {
+      return s is string && s.size() <= max;
+    }
+
+    function isOptId(s) {
+      return s is string && s.matches('^[a-zA-Z0-9_\\-]{0,128}$');
+    }
+
+    function isYesNo(s) {
+      return s is string && s in ['', 'oui', 'non'];
+    }
+
+    function isAmount(v) {
+      return v is number && v >= 0 && v <= 100000000;
+    }
+
+    function isValidAmounts(m) {
+      return m is map
+        && m.keys().hasOnly(['cu', 'per', 'av', 'ade', 'prev'])
+        && (!('cu' in m) || isAmount(m.cu))
+        && (!('per' in m) || isAmount(m.per))
+        && (!('av' in m) || isAmount(m.av))
+        && (!('ade' in m) || isAmount(m.ade))
+        && (!('prev' in m) || isAmount(m.prev));
+    }
+
+    function isValidSignature(s) {
+      return s is map
+        && s.keys().size() == 4
+        && s.keys().hasAll(['status', 'amount', 'plannedDate', 'signedDate'])
+        && s.status is string && s.status in ['', 'signe', 'reporte', 'annule', 'a_signer']
+        && (s.amount == null || isAmount(s.amount))
+        && isOptIsoDate(s.plannedDate)
+        && isOptIsoDate(s.signedDate);
+    }
+
+    function isValidSignatures(m) {
+      return m is map
+        && m.keys().hasOnly(['cu', 'per', 'av', 'ade', 'prev'])
+        && (!('cu' in m) || isValidSignature(m.cu))
+        && (!('per' in m) || isValidSignature(m.per))
+        && (!('av' in m) || isValidSignature(m.av))
+        && (!('ade' in m) || isValidSignature(m.ade))
+        && (!('prev' in m) || isValidSignature(m.prev));
+    }
+
+    function isValidAppointmentResult(r) {
+      return r is map
+        && r.keys().size() == 12
+        && r.keys().hasAll([
+          'held', 'notHeldReason', 'notHeldComment', 'reportDate', 'reportAppointmentId', 'rdvType',
+          'r2Fixed', 'r2Date', 'r2Time', 'r2AppointmentId', 'dossierId', 'comment'
+        ])
+        && r.held is string && r.held in ['', 'fait', 'non_fait']
+        && r.notHeldReason is string && r.notHeldReason in ['', 'absent', 'annulation', 'report', 'autre']
+        && isStr(r.notHeldComment, 500)
+        && isOptIsoDate(r.reportDate)
+        && isOptId(r.reportAppointmentId)
+        && r.rdvType is string && r.rdvType in ['', 'r1', 'r2', 'r3']
+        && isYesNo(r.r2Fixed)
+        && isOptIsoDate(r.r2Date)
+        && isOptTime(r.r2Time)
+        && isOptId(r.r2AppointmentId)
+        && isOptId(r.dossierId)
+        && isStr(r.comment, 1500);
+    }
+
+    function isValidAppointment(data) {
+      return data.keys().size() == 23
+        && data.keys().hasAll([
+          'id', 'ownerUid', 'ownerName', 'team', 'date', 'time', 'clientName', 'periodStart', 'monthKey',
+          'source', 'imported', 'kind', 'externalId', 'importId', 'parentAppointmentId', 'dossierId',
+          'status', 'result', 'dateHistory', 'lastAuditId', 'updatedByUid', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.id)
+        && isValidId(data.ownerUid)
+        && data.ownerName is string && data.ownerName.size() >= 1 && data.ownerName.size() <= 100
+        && isValidTeam(data.team)
+        && isIsoDate(data.date)
+        && isOptTime(data.time)
+        && isStr(data.clientName, 120)
+        && isIsoDate(data.periodStart)
+        && data.monthKey is string && data.monthKey == data.date[0:7]
+        && data.source is string && data.source in ['import', 'r2_from_r1', 'r3_from_r2', 'report']
+        && data.imported is bool
+        && data.kind is string && data.kind in ['', 'r1', 'r2', 'r3']
+        && isStr(data.externalId, 80)
+        && isOptId(data.importId)
+        && isOptId(data.parentAppointmentId)
+        && isOptId(data.dossierId)
+        && data.status is string && data.status in ['a_venir', 'fait', 'non_fait']
+        && isValidAppointmentResult(data.result)
+        && ((data.status == 'a_venir' && data.result.held == '') || data.status == data.result.held)
+        && data.dateHistory is list && data.dateHistory.size() <= 50
+        && isOptId(data.lastAuditId)
+        && isValidId(data.updatedByUid)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidDossier(data) {
+      return data.keys().size() == 30
+        && data.keys().hasAll([
+          'id', 'ownerUid', 'ownerName', 'team', 'clientName', 'r2Date', 'r2Time', 'refDate', 'periodStart',
+          'source', 'importId', 'externalId', 'arguments', 'productsText', 'forecast', 'status', 'signatures',
+          'fmrSigned', 'remainingSignatures', 'r3Fixed', 'r3Date', 'r3AppointmentId', 'appointmentId',
+          'r1AppointmentId', 'comment', 'dateHistory', 'lastAuditId', 'updatedByUid', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.id)
+        && isValidId(data.ownerUid)
+        && data.ownerName is string && data.ownerName.size() >= 1 && data.ownerName.size() <= 100
+        && isValidTeam(data.team)
+        && isStr(data.clientName, 120)
+        && isOptIsoDate(data.r2Date)
+        && isOptTime(data.r2Time)
+        && isIsoDate(data.refDate)
+        && isIsoDate(data.periodStart)
+        && data.source is string && data.source in ['import', 'r1', 'agenda']
+        && isOptId(data.importId)
+        && isStr(data.externalId, 80)
+        && isStr(data.arguments, 3000)
+        && isStr(data.productsText, 500)
+        && isValidAmounts(data.forecast)
+        && data.status is string
+        && data.status in ['a_traiter', 'rdv_realise', 'vente_realisee', 'vente_partielle', 'non_vendu', 'a_reprogrammer']
+        && isValidSignatures(data.signatures)
+        && isYesNo(data.fmrSigned)
+        && isYesNo(data.remainingSignatures)
+        && isYesNo(data.r3Fixed)
+        && isOptIsoDate(data.r3Date)
+        && isOptId(data.r3AppointmentId)
+        && isOptId(data.appointmentId)
+        && isOptId(data.r1AppointmentId)
+        && isStr(data.comment, 1500)
+        && data.dateHistory is list && data.dateHistory.size() <= 50
+        && isOptId(data.lastAuditId)
+        && isValidId(data.updatedByUid)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAuditLog(data) {
+      return data.keys().size() == 13
+        && data.keys().hasAll([
+          'id', 'entityType', 'entityId', 'ownerUid', 'team', 'actorUid', 'actorName', 'actorRole',
+          'action', 'summary', 'before', 'after', 'createdAt'
+        ])
+        && isValidId(data.id)
+        && data.entityType is string && data.entityType in ['appointment', 'dossier']
+        && isValidId(data.entityId)
+        && isValidId(data.ownerUid)
+        && isValidTeam(data.team)
+        && isValidId(data.actorUid)
+        && data.actorName is string && data.actorName.size() >= 1 && data.actorName.size() <= 100
+        && data.actorRole is string && data.actorRole in ['admin', 'mandataire']
+        && data.action is string && data.action.size() >= 1 && data.action.size() <= 60
+        && isStr(data.summary, 500)
+        && isStr(data.before, 6000)
+        && isStr(data.after, 6000)
+        && data.createdAt is timestamp;
+    }
+
+    function isValidImportRecord(data) {
+      return data.keys().hasAll([
+          'id', 'kind', 'team', 'fileName', 'sheetName', 'periodStart', 'periodEnd', 'importedByUid',
+          'importedByName', 'rowsTotal', 'created', 'updated', 'unchanged', 'skipped', 'status', 'warnings', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'kind', 'team', 'fileName', 'sheetName', 'periodStart', 'periodEnd', 'importedByUid',
+          'importedByName', 'rowsTotal', 'created', 'updated', 'unchanged', 'skipped', 'status', 'warnings', 'createdAt'
+        ])
+        && isValidId(data.id)
+        && data.kind is string && data.kind in ['agenda', 'r2']
+        && isValidTeam(data.team)
+        && isStr(data.fileName, 200)
+        && isStr(data.sheetName, 100)
+        && isIsoDate(data.periodStart)
+        && isIsoDate(data.periodEnd)
+        && isValidId(data.importedByUid)
+        && isStr(data.importedByName, 100)
+        && data.rowsTotal is int && data.rowsTotal >= 0
+        && data.created is int && data.updated is int && data.unchanged is int && data.skipped is int
+        && data.status is string && data.status in ['success', 'partial']
+        && data.warnings is list && data.warnings.size() <= 60
+        && data.createdAt is timestamp;
+    }
+
+    function isValidImportSettings(data) {
+      return data.keys().hasAll(['id', 'team', 'aliases', 'agendaMapping', 'r2Mapping', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'team', 'aliases', 'agendaMapping', 'r2Mapping', 'updatedAt'])
+        && isValidTeam(data.id)
+        && data.team == data.id
+        && data.aliases is map && data.aliases.size() <= 500
+        && (data.agendaMapping == null || data.agendaMapping is map)
+        && (data.r2Mapping == null || data.r2Mapping is map)
+        && data.updatedAt is timestamp;
+    }
+
+    // Toute modification d'un résultat doit être accompagnée, dans la même
+    // écriture groupée, d'une nouvelle entrée du journal (/audit_logs).
+    function hasNewAuditEntry() {
+      return incoming().lastAuditId != existing().lastAuditId
+        && isValidId(incoming().lastAuditId)
+        && existsAfter(/databases/$(database)/documents/audit_logs/$(incoming().lastAuditId));
+    }
+
+    // Une date modifiée doit être tracée dans l'historique des dates.
+    function dateChangeIsTracked(dateField) {
+      return incoming()[dateField] == existing()[dateField]
+        || incoming().dateHistory.size() > existing().dateHistory.size();
+    }
+
+    // La liste des champs modifiés est calculée une seule fois (limite
+    // d'évaluation des règles) puis transmise aux contrôles.
+    function isValidResultChange(d) {
+      return d.status is string && d.status in ['a_venir', 'fait', 'non_fait']
+        && isValidAppointmentResult(d.result)
+        && ((d.status == 'a_venir' && d.result.held == '') || d.status == d.result.held);
+    }
+
+    // Mise à jour d'un rendez-vous par son mandataire : seuls les champs
+    // autorisés peuvent changer, et ce sont eux qui sont revalidés (les
+    // autres ont été validés à la création et restent identiques).
+    function isValidMandataireAppointmentChange(changed) {
+      let d = incoming();
+      return isOptId(d.dossierId)
+        && isOptId(d.lastAuditId)
+        && (!changed.hasAny(['status', 'result']) || isValidResultChange(d))
+        && (
+          changed.hasOnly(['status', 'result', 'dossierId', 'lastAuditId', 'updatedByUid', 'updatedAt'])
+          || (
+            // Déplacement d'un rendez-vous non issu de la console (R2/R3 créés par le mandataire).
+            existing().imported == false
+            && changed.hasOnly([
+              'date', 'time', 'periodStart', 'monthKey', 'dateHistory',
+              'status', 'result', 'dossierId', 'lastAuditId', 'updatedByUid', 'updatedAt'
+            ])
+            && isIsoDate(d.date)
+            && isOptTime(d.time)
+            && isIsoDate(d.periodStart)
+            && d.monthKey == d.date[0:7]
+            && d.dateHistory is list && d.dateHistory.size() <= 50
+          )
+        );
+    }
+
+    function canUpdateAppointment(changed) {
+      return (!changed.hasAny(['status', 'result']) || hasNewAuditEntry())
+        && (
+          // Admin : contrôle ciblé d'abord (limite d'évaluation), validation complète sinon.
+          (isAdmin() && (isValidMandataireAppointmentChange(changed) || isValidAppointment(incoming())))
+          || (
+            isApprovedMandataire()
+            && existing().ownerUid == request.auth.uid
+            && isValidMandataireAppointmentChange(changed)
+          )
+        );
+    }
+
+    // Le mandataire ne touche jamais aux données importées
+    // (prévisionnel, points à argumenter, produits, client, centre).
+    function isValidMandataireDossierChange(changed) {
+      let d = incoming();
+      return changed.hasOnly([
+          'status', 'signatures', 'fmrSigned', 'remainingSignatures', 'r3Fixed', 'r3Date',
+          'r3AppointmentId', 'appointmentId', 'r1AppointmentId', 'r2Date', 'r2Time', 'refDate',
+          'periodStart', 'dateHistory', 'comment', 'lastAuditId', 'updatedByUid', 'updatedAt'
+        ])
+        && d.status is string
+        && d.status in ['a_traiter', 'rdv_realise', 'vente_realisee', 'vente_partielle', 'non_vendu', 'a_reprogrammer']
+        && (!changed.hasAny(['signatures']) || isValidSignatures(d.signatures))
+        && isYesNo(d.fmrSigned)
+        && isYesNo(d.remainingSignatures)
+        && isYesNo(d.r3Fixed)
+        && isOptIsoDate(d.r3Date)
+        && isOptId(d.r3AppointmentId)
+        && isOptId(d.appointmentId)
+        && isOptId(d.r1AppointmentId)
+        && isOptIsoDate(d.r2Date)
+        && isOptTime(d.r2Time)
+        && isIsoDate(d.refDate)
+        && isIsoDate(d.periodStart)
+        && d.dateHistory is list && d.dateHistory.size() <= 50
+        && isStr(d.comment, 1500)
+        && isOptId(d.lastAuditId);
+    }
+
+    function canUpdateDossier(changed) {
+      return (
+          !changed.hasAny(['status', 'signatures', 'fmrSigned', 'remainingSignatures', 'r3Fixed', 'r3Date', 'comment'])
+          || hasNewAuditEntry()
+        )
+        && (
+          (isAdmin() && (isValidMandataireDossierChange(changed) || isValidDossier(incoming())))
+          || (
+            isApprovedMandataire()
+            && existing().ownerUid == request.auth.uid
+            && isValidMandataireDossierChange(changed)
+          )
+        );
+    }
+
+    // --- Collection: /appointments/{appointmentId} ---
+    match /appointments/{appointmentId} {
+      allow get: if isValidId(appointmentId)
+        && (isAdmin() || (isApprovedMandataire() && resource.data.ownerUid == request.auth.uid));
+
+      allow list: if isAdmin()
+        || (isApprovedMandataire() && resource.data.ownerUid == request.auth.uid);
+
+      allow create: if isSignedIn()
+        && isEmailVerified()
+        && isValidId(appointmentId)
+        && isValidAppointment(incoming())
+        && incoming().id == appointmentId
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && incoming().updatedByUid == request.auth.uid
+        && (
+          isAdmin()
+          || (
+            // Le mandataire ne crée jamais de rendez-vous « posé » : seulement
+            // le R2 issu d'un R1, le R3 de signature ou un report.
+            isApprovedMandataire()
+            && incoming().ownerUid == request.auth.uid
+            && incoming().team == userTeam()
+            && incoming().source in ['r2_from_r1', 'r3_from_r2', 'report']
+            && incoming().imported == false
+            && incoming().importId == ''
+            && incoming().externalId == ''
+            && incoming().status == 'a_venir'
+            && incoming().result.held == ''
+            && (
+              // Rattaché à un rendez-vous ou à un dossier R2 du même mandataire.
+              (incoming().parentAppointmentId != ''
+                && getAfter(/databases/$(database)/documents/appointments/$(incoming().parentAppointmentId)).data.ownerUid == request.auth.uid)
+              || (incoming().dossierId != ''
+                && getAfter(/databases/$(database)/documents/r2_dossiers/$(incoming().dossierId)).data.ownerUid == request.auth.uid)
+            )
+          )
+        );
+
+      allow update: if isSignedIn()
+        && isEmailVerified()
+        && isValidId(appointmentId)
+        && incoming().id == existing().id
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().updatedByUid == request.auth.uid
+        && dateChangeIsTracked('date')
+        && canUpdateAppointment(incoming().diff(existing()).affectedKeys());
+
+      allow delete: if isAdmin() && isValidId(appointmentId);
+    }
+
+    // --- Collection: /r2_dossiers/{dossierId} ---
+    match /r2_dossiers/{dossierId} {
+      allow get: if isValidId(dossierId)
+        && (isAdmin() || (isApprovedMandataire() && resource.data.ownerUid == request.auth.uid));
+
+      allow list: if isAdmin()
+        || (isApprovedMandataire() && resource.data.ownerUid == request.auth.uid);
+
+      allow create: if isSignedIn()
+        && isEmailVerified()
+        && isValidId(dossierId)
+        && isValidDossier(incoming())
+        && incoming().id == dossierId
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && incoming().updatedByUid == request.auth.uid
+        && (
+          isAdmin()
+          || (
+            isApprovedMandataire()
+            && incoming().ownerUid == request.auth.uid
+            && incoming().team == userTeam()
+            && incoming().source in ['r1', 'agenda']
+            && incoming().importId == ''
+            && incoming().externalId == ''
+            && incoming().forecast.size() == 0
+            && incoming().arguments == ''
+            && incoming().productsText == ''
+          )
+        );
+
+      allow update: if isSignedIn()
+        && isEmailVerified()
+        && isValidId(dossierId)
+        && incoming().id == existing().id
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().updatedByUid == request.auth.uid
+        && dateChangeIsTracked('r2Date')
+        && canUpdateDossier(incoming().diff(existing()).affectedKeys());
+
+      allow delete: if isAdmin() && isValidId(dossierId);
+    }
+
+    // --- Collection: /audit_logs/{logId} (journal append-only) ---
+    match /audit_logs/{logId} {
+      allow get: if isValidId(logId)
+        && (isAdmin() || (isApprovedMandataire() && resource.data.ownerUid == request.auth.uid));
+
+      allow list: if isAdmin()
+        || (isApprovedMandataire() && resource.data.ownerUid == request.auth.uid);
+
+      allow create: if isSignedIn()
+        && isEmailVerified()
+        && isValidId(logId)
+        && isValidAuditLog(incoming())
+        && incoming().id == logId
+        && incoming().actorUid == request.auth.uid
+        && incoming().createdAt == request.time
+        && (
+          (isAdmin() && incoming().actorRole == 'admin')
+          || (isApprovedMandataire() && incoming().actorRole == 'mandataire' && incoming().ownerUid == request.auth.uid)
+        );
+
+      allow update: if false;
+      // Suppression réservée à l'administrateur (archivage manuel après export).
+      allow delete: if isAdmin() && isValidId(logId);
+    }
+
+    // --- Collection: /rdv_imports/{importId} (historique des imports) ---
+    match /rdv_imports/{importId} {
+      allow get, list: if isAdmin();
+      allow create: if isAdmin()
+        && isValidId(importId)
+        && isValidImportRecord(incoming())
+        && incoming().id == importId
+        && incoming().importedByUid == request.auth.uid
+        && incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isAdmin() && isValidId(importId);
+    }
+
+    // --- Collection: /import_settings/{team} (correspondances colonnes & noms) ---
+    match /import_settings/{teamId} {
+      allow get, list: if isAdmin();
+      allow create, update: if isAdmin()
+        && isValidImportSettings(incoming())
+        && incoming().id == teamId
+        && incoming().updatedAt == request.time;
+      allow delete: if false;
     }
   }
 }

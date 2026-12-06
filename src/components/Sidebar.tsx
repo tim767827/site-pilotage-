@@ -1,6 +1,10 @@
 import React from 'react';
 import {
   BarChart3,
+  CalendarDays,
+  FileCheck2,
+  FileUp,
+  PieChart,
   Building2,
   ClipboardList,
   FileSpreadsheet,
@@ -52,12 +56,18 @@ export function Sidebar({
         },
         { id: 'matrix', label: 'Tableau Équipe', icon: Grid3X3 },
         { id: 'spreadsheet', label: 'Saisie Individuelle', icon: Table2 },
+        { id: 'rdv_dashboard', label: 'Pilotage RDV & R2', icon: PieChart },
+        { id: 'rdv_agenda', label: 'Agenda et suivi des RDV', icon: CalendarDays },
+        { id: 'r2_tracking', label: 'Suivi des R2', icon: FileCheck2 },
+        { id: 'rdv_imports', label: 'Imports Excel RDV', icon: FileUp },
         { id: 'announcements', label: 'Actualités', icon: Megaphone },
         { id: 'team_exports', label: 'Exports Excel', icon: FileSpreadsheet },
         { id: 'profile', label: 'Mon Profil', icon: UserCircle2 },
       ]
     : [
         { id: 'agent_home', label: 'Mon Espace', icon: LayoutDashboard },
+        { id: 'rdv_agenda', label: 'Agenda et suivi des RDV', icon: CalendarDays },
+        { id: 'r2_tracking', label: 'Suivi des R2', icon: FileCheck2 },
         { id: 'spreadsheet', label: 'Mon Tableau', icon: Table2 },
         { id: 'agent_missions', label: 'Mes Missions', icon: ClipboardList },
         { id: 'announcements', label: 'Actualités', icon: Megaphone },

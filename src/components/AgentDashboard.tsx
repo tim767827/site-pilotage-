@@ -27,6 +27,7 @@ import {
   getWeekDays,
 } from '../lib/dateUtils.ts';
 import { AgentMissionsView } from './AgentMissionsView.tsx';
+import { TodayRdvWidget } from './rdv/TodayRdvWidget.tsx';
 
 interface AgentDashboardProps {
   profile: TeamUser;
@@ -37,6 +38,7 @@ interface AgentDashboardProps {
   onOpenSpreadsheet: () => void;
   onOpenMissions: () => void;
   onOpenAnnouncements: () => void;
+  onOpenAgenda: () => void;
 }
 
 export function AgentDashboard({
@@ -48,6 +50,7 @@ export function AgentDashboard({
   onOpenSpreadsheet,
   onOpenMissions,
   onOpenAnnouncements,
+  onOpenAgenda,
 }: AgentDashboardProps) {
   const todayIso = getTodayIso();
   const firstName = profile.fullName.trim().split(/\s+/)[0] || profile.fullName;
@@ -170,6 +173,9 @@ export function AgentDashboard({
           <ArrowRight className="w-4 h-4" />
         </button>
       </section>
+
+      {/* Agenda : rendez-vous du jour et fiches à compléter */}
+      <TodayRdvWidget profile={profile} onOpenAgenda={onOpenAgenda} />
 
       {/* Main Personal Statistics Strip */}
       <section className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3.5">

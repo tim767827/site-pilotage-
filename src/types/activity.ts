@@ -203,4 +203,8 @@ export type AppSection =
   | 'team_exports'
   | 'agent_home'
   | 'agent_missions'
+  | 'rdv_agenda'
+  | 'r2_tracking'
+  | 'rdv_dashboard'
+  | 'rdv_imports'
   | 'profile';
