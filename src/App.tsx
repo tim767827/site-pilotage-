@@ -49,6 +49,10 @@ import { AgentDashboard } from './components/AgentDashboard.tsx';
 import { AgentMissionsView } from './components/AgentMissionsView.tsx';
 import { AnnouncementsView } from './components/AnnouncementsView.tsx';
 import { ProfileView } from './components/ProfileView.tsx';
+import { AgendaView } from './components/rdv/AgendaView.tsx';
+import { R2TrackingView } from './components/rdv/R2TrackingView.tsx';
+import { RdvDashboard } from './components/rdv/RdvDashboard.tsx';
+import { ImportCenter } from './components/rdv/ImportCenter.tsx';
 
 function WorkspaceApp() {
   const [authReady, setAuthReady] = useState(false);
@@ -314,6 +318,26 @@ function WorkspaceApp() {
       title: 'Mes Missions',
       subtitle: 'Suivi et validation de vos missions assignées',
     },
+    rdv_agenda: {
+      title: 'Agenda et suivi des rendez-vous',
+      subtitle: isAdmin
+        ? `Consultation et correction par mandataire (${getTeamFilterLabel(adminTeamFilter)})`
+        : `${getTeamLabel(profile.team)} · Semaine du vendredi au jeudi · Objectif 20 RDV`,
+    },
+    r2_tracking: {
+      title: 'Suivi des R2',
+      subtitle: isAdmin
+        ? `Dossiers R2, prévisionnel et signatures (${getTeamFilterLabel(adminTeamFilter)})`
+        : 'Vos R2 à travailler, signatures et reports',
+    },
+    rdv_dashboard: {
+      title: 'Pilotage des rendez-vous et des R2',
+      subtitle: `Rendez-vous, objectifs, signatures et montants (${getTeamFilterLabel(adminTeamFilter)})`,
+    },
+    rdv_imports: {
+      title: 'Imports Excel des rendez-vous',
+      subtitle: 'Agenda hebdomadaire et R2 à travailler · aperçu avant validation',
+    },
     profile: {
       title: 'Mon Profil',
       subtitle: 'Paramètres personnels, équipe et secteur géographique',
@@ -325,6 +349,8 @@ function WorkspaceApp() {
     'team_management',
     'matrix',
     'team_exports',
+    'rdv_dashboard',
+    'rdv_imports',
   ];
   const agentOnlySections: AppSection[] = ['agent_home', 'agent_missions'];
 
@@ -470,6 +496,7 @@ function WorkspaceApp() {
               onOpenSpreadsheet={() => setActiveSection('spreadsheet')}
               onOpenMissions={() => setActiveSection('agent_missions')}
               onOpenAnnouncements={() => setActiveSection('announcements')}
+              onOpenAgenda={() => setActiveSection('rdv_agenda')}
             />
           )}
 
@@ -505,6 +532,37 @@ function WorkspaceApp() {
               teamFilter={adminTeamFilter}
               onInspectAgent={handleInspectAgent}
             />
+          )}
+
+          {safeSection === 'rdv_agenda' && (
+            <AgendaView
+              profile={profile}
+              isAdmin={Boolean(isAdmin)}
+              agents={allUsers}
+              teamFilter={adminTeamFilter}
+            />
+          )}
+
+          {safeSection === 'r2_tracking' && (
+            <R2TrackingView
+              profile={profile}
+              isAdmin={Boolean(isAdmin)}
+              agents={allUsers}
+              teamFilter={adminTeamFilter}
+            />
+          )}
+
+          {safeSection === 'rdv_dashboard' && isAdmin && (
+            <RdvDashboard
+              profile={profile}
+              agents={allUsers}
+              teamFilter={adminTeamFilter}
+              onChangeTeamFilter={setAdminTeamFilter}
+            />
+          )}
+
+          {safeSection === 'rdv_imports' && isAdmin && (
+            <ImportCenter profile={profile} users={allUsers} />
           )}
 
           {safeSection === 'profile' && <ProfileView profile={profile} />}

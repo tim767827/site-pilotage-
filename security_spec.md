@@ -22,3 +22,13 @@
 10. **Negative or Non-Numeric KPI Poisoning**: `chiffreAffaires: -5000` or `recommandations: "ten"` -> `PERMISSION_DENIED`.
 11. **MonthKey / Date Desync**: `date: "2026-12-06"` paired with `monthKey: "2026-11"` -> `PERMISSION_DENIED`.
 12. **Client-Forged Timestamp / Immutable Overwrite**: Updating `createdAt` or setting `updatedAt` to a past timestamp -> `PERMISSION_DENIED`.
+
+## Agenda, suivi des RDV et des R2 (collections `appointments`, `r2_dossiers`, `audit_logs`, `rdv_imports`, `import_settings`)
+
+- Un mandataire ne lit et ne modifie que ses propres rendez-vous et dossiers R2 ; l'administrateur voit et gère Tours et Rouen.
+- Seul l'administrateur importe (création des RDV « posés », dossiers R2 importés, historique d'import, correspondances de colonnes).
+- Le mandataire ne crée que les RDV issus de son travail (R2 fixé en R1, R3 de signature, report) et ne touche jamais au prévisionnel, aux points à argumenter, aux produits, au client ni au centre.
+- Toute saisie ou correction d'un résultat (RDV ou dossier R2) doit écrire, dans la même écriture, une entrée du journal `audit_logs` (date, auteur, avant/après) ; le journal est en ajout seul.
+- Toute modification de date est tracée dans `dateHistory`.
+- Aucune suppression automatique : archivage manuel après export Excel et confirmation (12 mois de conservation).
+- Tests : `node tests/firestore-rules.emulator.mjs` avec l'émulateur Firestore.
