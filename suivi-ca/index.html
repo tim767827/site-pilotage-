@@ -1,0 +1,1305 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Suivi chiffre d'affaires — Romain Corbard</title>
+<meta name="claude:search" content="Suivi personnel du chiffre d'affaires et des commissions d'un mandataire en placements et assurances. On y saisit ses dossiers (assurance vie, PER, prévoyance, crédit…), on suit l'objectif mensuel, les récurrences et les ventes partagées, avec export et import Excel. Tableau de bord avec tuiles, barres et graphique annuel, onglets et réglages des barèmes.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* Mise en page : barre d'actions en haut, onglets, puis cartes empilées ; tableaux défilants, cartes en mobile */
+:root{
+  --bg:#f2f4f8; --card:#ffffff; --ink:#151a23; --ink2:#5a6475; --line:#e0e5ec;
+  --accent:#1b64be; --on-accent:#ffffff; --bar:#257de0; --bar-soft:#84b9f3; --soft:#eaf2fd;
+  --good:#18794e; --bad:#c62828; --warn:#8a5a00;
+  /* couleurs choisies par l'utilisateur (daltonisme léger) ; reprises en rouge vif */
+  --c-vreg_per:#00d100; --c-cu:#0b3d91; --c-vreg_av:#56b4e9; --c-prev:#f06ca8; --c-emp:#f5d90a;
+  --c-cred:#6b7280; --c-arb:#e69f00; --c-autre:#151a23; --c-rec:#b8c4d6; --c-rep:#ff0000;
+  --font:'IBM Plex Sans',system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;
+  color-scheme:light;
+}
+@media (prefers-color-scheme:dark){
+  :root:not([data-theme="light"]){
+    --bg:#0f131a; --card:#171c25; --ink:#eceff4; --ink2:#9aa4b5; --line:#2a313d;
+    --accent:#338ced; --on-accent:#08111f; --bar:#338ced; --bar-soft:#1757ac; --soft:#1a2740;
+    --good:#3fb97a; --bad:#ef6b6b; --warn:#d6a336; color-scheme:dark;
+    --c-cred:#9ca3af; --c-autre:#eceff4; --c-rec:#5b6b82; --c-rep:#ff2a2a; --c-cu:#4a7be0;
+  }
+}
+:root[data-theme="dark"]{
+  --bg:#0f131a; --card:#171c25; --ink:#eceff4; --ink2:#9aa4b5; --line:#2a313d;
+  --accent:#338ced; --on-accent:#08111f; --bar:#338ced; --bar-soft:#1757ac; --soft:#1a2740;
+  --good:#3fb97a; --bad:#ef6b6b; --warn:#d6a336; color-scheme:dark;
+  --c-cred:#9ca3af; --c-autre:#eceff4; --c-rec:#5b6b82; --c-rep:#ff2a2a; --c-cu:#4a7be0;
+}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:15px/1.45 var(--font);-webkit-text-size-adjust:100%}
+h1,h2,h3{margin:0;text-wrap:balance;font-weight:600}
+button,input,select,textarea{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+.app{max-width:1180px;margin:0 auto;padding:16px}
+.top{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px 16px;margin-bottom:14px}
+.brand{display:flex;flex-direction:column;gap:4px}
+.brand h1{font-size:22px}
+.brand .who{font-size:13.5px;color:var(--ink2);font-weight:500}
+.mands{display:flex;flex-direction:column;gap:6px;margin:0 0 12px}
+.mands .mrow{display:flex;align-items:center;gap:10px;padding:6px 10px;border:1px solid var(--line);border-radius:8px}
+.mands .mrow .nm{flex:1;min-width:0;overflow-wrap:anywhere;font-weight:500}
+.madd{display:flex;flex-wrap:wrap;gap:8px}
+.madd input{flex:1;min-width:200px;padding:7px 10px;min-height:38px;border:1px solid var(--line);border-radius:8px;background:var(--card)}
+.chip{display:inline-flex;align-items:center;gap:6px;font-size:12.5px;color:var(--ink2)}
+.chip::before{content:"";width:8px;height:8px;border-radius:50%;background:var(--good)}
+.chip.warn{color:var(--warn)} .chip.warn::before{background:var(--warn)}
+.actions{display:flex;flex-wrap:wrap;gap:8px}
+.btn{border:1px solid var(--line);background:var(--card);border-radius:8px;padding:8px 14px;cursor:pointer;font-weight:500;min-height:38px}
+.btn:hover{border-color:var(--accent)}
+.btn.primary{background:var(--accent);color:var(--on-accent);border-color:var(--accent)}
+.btn.primary:hover{filter:brightness(1.08)}
+.btn.sm{padding:4px 10px;min-height:32px;font-size:13.5px}
+.btn.danger{color:var(--bad)}
+.btn:disabled{opacity:.5;cursor:default}
+.tabs{display:flex;gap:4px;border-bottom:1px solid var(--line);margin-bottom:16px;overflow-x:auto}
+.tab{background:none;border:0;border-bottom:3px solid transparent;padding:10px 14px;cursor:pointer;font-weight:500;color:var(--ink2);white-space:nowrap}
+.tab[aria-selected="true"]{color:var(--ink);border-bottom-color:var(--accent)}
+main{display:flex;flex-direction:column;gap:16px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px;min-width:0}
+.card h3{font-size:16px;margin-bottom:12px}
+.card .hint{color:var(--ink2);font-size:13.5px;margin:0 0 12px}
+.period{display:flex;flex-wrap:wrap;align-items:center;gap:8px 10px}
+.period h2{font-size:20px;min-width:9.5em;text-align:center;text-transform:capitalize}
+.icon{width:38px;height:38px;border-radius:8px;border:1px solid var(--line);background:var(--card);cursor:pointer;font-size:20px;line-height:1}
+.icon:hover{border-color:var(--accent)}
+.spacer{flex:1}
+.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(215px,1fr));gap:12px}
+.tile{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px 16px;display:flex;flex-direction:column;gap:4px;min-width:0}
+.tile .l{color:var(--ink2);font-size:13.5px}
+.tile .v{font-size:28px;font-weight:600;line-height:1.15;overflow-wrap:anywhere}
+.tile .s{color:var(--ink2);font-size:13px}
+.meter{height:8px;border-radius:99px;background:var(--bar-soft);overflow:hidden;margin-top:6px}
+.meter i{display:block;height:100%;background:var(--bar);border-radius:99px}
+.pill{display:inline-flex;align-items:center;gap:5px;font-size:12.5px;font-weight:600;padding:2px 9px;border-radius:99px;border:1px solid currentColor;width:max-content}
+.pill.good{color:var(--good)} .pill.warn{color:var(--warn)}
+.rows{display:flex;flex-direction:column;gap:8px}
+.row{display:grid;grid-template-columns:minmax(120px,190px) 1fr auto;gap:12px;align-items:center}
+.row .bar{height:12px;background:transparent;position:relative}
+.row .bar i{position:absolute;left:0;top:0;bottom:0;background:var(--bar);border-radius:0 4px 4px 0;min-width:2px}
+.row .bar i.neg{background:var(--ink2);opacity:.55}
+.row .n{font-variant-numeric:tabular-nums;font-weight:500;text-align:right}
+.chart{display:grid;grid-template-columns:58px 1fr;height:250px;margin-top:6px}
+.yax{position:relative}
+.yax span{white-space:nowrap;position:absolute;right:8px;transform:translateY(50%);font-size:12px;color:var(--ink2);font-variant-numeric:tabular-nums}
+.plot{position:relative;border-bottom:1px solid var(--ink2)}
+.gl{position:absolute;left:0;right:0;border-top:1px solid var(--line)}
+.gl.z{border-top-color:var(--ink2)}
+.cols{position:absolute;inset:0;display:grid;grid-template-columns:repeat(12,minmax(0,1fr))}
+.col{position:relative;background:transparent;border:0;padding:0;cursor:pointer;min-width:0}
+.col:hover,.col[aria-pressed="true"]{background:var(--soft)}
+.col .st{position:absolute;top:0;bottom:0;left:50%;transform:translateX(-50%);width:min(26px,70%)}
+.col .sg{position:absolute;left:0;right:0;box-shadow:inset 0 1px 0 var(--card)}
+.sg.pnd,.key i.pnd{background:repeating-linear-gradient(135deg,var(--ink2) 0 2px,transparent 2px 5px)!important;outline:1px dashed var(--ink2);outline-offset:-1px;box-shadow:none}
+.tile.pt{border-style:dashed}
+.dt tr.pend{background:repeating-linear-gradient(135deg,transparent 0 6px,rgba(138,90,0,.08) 6px 12px)}
+.col .o{position:absolute;left:8%;right:8%;height:2px;background:var(--ink);margin-bottom:-1px}
+.col .t{position:absolute;left:50%;transform:translateX(-50%);font-size:12px;font-weight:600;white-space:nowrap;background:var(--card);padding:0 4px;border-radius:4px;font-variant-numeric:tabular-nums}
+.xl{display:grid;grid-template-columns:58px 1fr;margin-top:4px}
+.xl div{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));text-align:center;font-size:12px;color:var(--ink2)}
+.xl .f{opacity:.65;font-style:italic}
+.xl .i{display:none}
+.key{display:flex;flex-wrap:wrap;gap:6px 18px;font-size:12.5px;color:var(--ink2);margin-top:10px}
+.key span{display:inline-flex;align-items:center;gap:6px}
+.key i{display:inline-block;width:12px;height:12px;border-radius:3px}
+.key .ln{width:14px;height:2px;border-radius:0;background:var(--ink)}
+#tip{position:fixed;z-index:50;pointer-events:none;background:var(--ink);color:var(--bg);padding:7px 10px;border-radius:8px;font-size:12.5px;white-space:pre-line;max-width:240px;opacity:0}
+#tip.on{opacity:1}
+.tw{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:14px}
+th,td{padding:8px 10px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
+th{font-weight:600;color:var(--ink2);font-size:13px;white-space:nowrap}
+table.syn th,table.syn td{padding:8px 7px;font-size:13.5px}
+td.r,th.r{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+tr.sel td{background:var(--soft)}
+tfoot td{font-weight:600;border-bottom:0}
+.link{background:none;border:0;padding:0;color:var(--accent);cursor:pointer;font-weight:500;text-transform:capitalize}
+.toolbar{display:flex;flex-wrap:wrap;gap:10px 12px;align-items:center}
+.toolbar label{display:flex;align-items:center;gap:6px}
+input,select,textarea{border:1px solid var(--line);background:var(--card);border-radius:8px;padding:8px 10px;min-height:38px;max-width:100%}
+input[type=checkbox]{min-height:0;width:18px;height:18px;accent-color:var(--accent)}
+.muted{color:var(--ink2)}
+.empty{padding:22px 8px;text-align:center;color:var(--ink2)}
+.acts{display:flex;gap:6px;white-space:nowrap}
+.modal{position:fixed;inset:0;z-index:40;background:rgba(10,14,22,.55);display:flex;align-items:flex-start;justify-content:center;padding:24px 12px;overflow-y:auto}
+.modal[hidden]{display:none}
+.dlg{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:20px;width:100%;max-width:640px;display:flex;flex-direction:column;gap:14px}
+.dlg h2{font-size:19px}
+.dlg .hint,.dlg p.hint{color:var(--ink2);font-size:13.5px;margin:0}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.dlg label,.fld{display:flex;flex-direction:column;gap:4px;font-size:13.5px;color:var(--ink2);min-width:0}
+.dlg label input,.dlg label select,.dlg label textarea{color:var(--ink);font-size:15px}
+.pair{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.preview{background:var(--soft);border-radius:10px;padding:10px 12px;display:flex;flex-direction:column;gap:2px}
+.preview b{font-size:17px}
+.err{color:var(--bad);margin:0;min-height:1.2em;font-size:14px}
+.btns{display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end}
+.ck.dim{font-size:13px!important;color:var(--ink2)!important}
+details summary{cursor:pointer;color:var(--ink2);font-weight:500;margin-bottom:10px}
+details[open] summary{margin-bottom:12px}
+details .grid2{margin-bottom:12px}
+.ck{flex-direction:row!important;align-items:center;gap:8px!important;font-size:15px!important;color:var(--ink)!important}
+.rates{display:grid;grid-template-columns:repeat(auto-fit,minmax(330px,1fr));gap:16px}
+.rates table td{padding:5px 8px;vertical-align:middle}
+.rates input{width:92px;text-align:right;padding:5px 8px;min-height:32px}
+.toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:10px;font-size:14px;opacity:0;pointer-events:none;transition:opacity .2s;z-index:60;max-width:92vw}
+.toast.on{opacity:1}
+textarea.paste{width:100%;min-height:120px;font-family:ui-monospace,Consolas,monospace;font-size:13px}
+.imp ul{margin:6px 0 0;padding-left:18px;color:var(--ink2);font-size:13.5px}
+.radio{display:flex;flex-direction:column;gap:6px;font-size:15px;color:var(--ink)}
+.radio label{flex-direction:row;align-items:flex-start;gap:8px;color:var(--ink);font-size:15px}
+@media (max-width:760px){
+  .app{padding:12px 16px}
+  .grid2{grid-template-columns:1fr}
+  .row{grid-template-columns:1fr auto;gap:4px 10px}
+  .row .bar{grid-column:1/-1;order:3}
+  .dt thead{display:none}
+  .dt,.dt tbody,.dt tr,.dt td{display:block}
+  .dt tr{border:1px solid var(--line);border-radius:10px;margin-bottom:10px;padding:8px 10px;display:grid;grid-template-columns:1fr 1fr;gap:2px 10px}
+  .dt td{border:0;padding:4px 0;text-align:left!important;white-space:normal!important}
+  .dt td::before{content:attr(data-l);display:block;font-size:12px;color:var(--ink2)}
+  .dt td.full{grid-column:1/-1}
+  .dt td.nolab::before{display:none}
+  .tile .v{font-size:24px}
+}
+@media (max-width:560px){
+  .xl .s{display:none} .xl .i{display:block}
+  .chart,.xl{grid-template-columns:56px 1fr}
+}
+</style>
+</head>
+<body>
+<div class="app">
+  <header class="top">
+    <div class="brand">
+      <h1>Suivi du chiffre d'affaires</h1>
+      <span class="who">Romain Corbard · Mandataire Capfinances</span>
+      <span id="chip" class="chip">Chargement…</span>
+    </div>
+    <div class="actions">
+      <button class="btn primary" id="bNew" data-act="new" disabled>+ Nouveau dossier</button>
+      <button class="btn" data-act="export">Exporter vers Excel</button>
+      <button class="btn" data-act="import">Importer depuis Excel</button>
+    </div>
+  </header>
+  <nav class="tabs" role="tablist" aria-label="Sections">
+    <button class="tab" role="tab" data-act="tab" data-v="dash">Tableau de bord</button>
+    <button class="tab" role="tab" data-act="tab" data-v="dossiers">Dossiers</button>
+    <button class="tab" role="tab" data-act="tab" data-v="prevus">À prévoir</button>
+    <button class="tab" role="tab" data-act="tab" data-v="rec">Récurrences Vreg AV</button>
+    <button class="tab" role="tab" data-act="tab" data-v="reglages">Réglages</button>
+  </nav>
+  <main id="main"></main>
+</div>
+<div id="modal" class="modal" hidden></div>
+<div id="tip" role="tooltip"></div>
+<div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script>
+'use strict';
+/* ============================ Constantes ============================ */
+const MOIS_LONG=['janvier','février','mars','avril','mai','juin','juillet','août','septembre','octobre','novembre','décembre'];
+const MOIS_COURT=['janv.','févr.','mars','avr.','mai','juin','juil.','août','sept.','oct.','nov.','déc.'];
+const F2=new Intl.NumberFormat('fr-FR',{style:'currency',currency:'EUR'});
+const F0=new Intl.NumberFormat('fr-FR',{style:'currency',currency:'EUR',maximumFractionDigits:0});
+const FN=new Intl.NumberFormat('fr-FR',{maximumFractionDigits:2});
+const N2=new Intl.NumberFormat('fr-FR',{minimumFractionDigits:2,maximumFractionDigits:2});
+const eur=x=>F2.format(x||0), eur0=x=>F0.format(x||0), n2=x=>N2.format(x||0);
+
+/* Barèmes (en %) lus sur les tableaux de commissions */
+const DEF_RATES={
+  cu_av_uc:3.5, cu_av_fe:1, cu_cap_uc:3.5, cu_cap_fe:1,
+  cu_per59_uc:3.5, cu_per59_fe:1, cu_per60_uc:2.8, cu_per60_fe:0.8, cu_per61_uc:2.2, cu_per61_fe:0.63,
+  cu_per62_uc:1.6, cu_per62_fe:0.46, cu_per63_uc:1, cu_per63_fe:0.29, cu_per64_uc:0.5, cu_per64_fe:0.14,
+  vreg_av_uc:10, vreg_av_fe:1, vreg_av_recuc:3.5, vreg_av_recfe:0.35,
+  vreg_per59_uc:25, vreg_per59_fe:2.5, vreg_per60_uc:18.75, vreg_per60_fe:1.8, vreg_per61_uc:12.5, vreg_per61_fe:1.25,
+  vreg_per62_uc:6.25, vreg_per62_fe:0.6, vreg_per63_uc:0, vreg_per63_fe:0,
+  prev_std:25, prev_para:12.5, arb:0.35, delai:12,
+  pcap:20, share_def:50, frais:300
+};
+/* Mandataires avec qui les ventes peuvent être partagées (h = ceux avec qui vous travaillez régulièrement) */
+/* Liste vide au départ : elle se remplit dans Réglages (et se garde avec les autres réglages) */
+let MANDATAIRES=[];
+
+const TYPES={
+  cu_av:{label:'CU - Assurance vie',cat:'cu',montant:'Montant du versement unique (€)',part:true},
+  cu_per:{label:'CU - PER',cat:'cu',montant:'Montant du versement unique (€)',part:true,age:true},
+  cu_cap:{label:'CU - Capitalisation',cat:'cu',montant:'Montant du versement unique (€)',part:true},
+  vreg_av:{label:'Vreg - Assurance vie',cat:'vreg_av',montant:'Versement mensuel (€)',part:true,rec:true},
+  vreg_per:{label:'Vreg - PER',cat:'vreg_per',montant:'Versement mensuel (€)',part:true,age:true},
+  prev:{label:'Prévoyance',cat:'prev',montant:'Cotisation mensuelle (€)'},
+  emp:{label:'Assurance emprunteur',cat:'emp',manual:'Commission perçue (€)'},
+  cred:{label:'Crédit',cat:'cred',manual:'Commission perçue (€)'},
+  arb:{label:'Arbitrage UCS',cat:'arb',montant:'Montant arbitré (€)'},
+  autre:{label:'Autre commission',cat:'autre',manual:'Commission perçue (€)'},
+  recm:{label:'Récurrence',cat:'autre',manual:'Récurrence perçue (€)'},
+  rep:{label:'Reprise de commission',cat:'rep',manual:'Montant repris (€)'}
+};
+/* Types comptés comme une « vente » (pas les arbitrages, reprises, bonus ni récurrences perçues) */
+const VENTE=new Set(['cu_av','cu_per','cu_cap','vreg_av','vreg_per','prev','emp','cred']);
+const CATS=[['cu','CU','CU'],['vreg_av','Vreg assurance vie','Vreg AV'],['vreg_per','Vreg PER','Vreg PER'],['prev','Prévoyance','Prévoyance'],['emp','Assurance emprunteur','Emprunteur'],['cred','Crédit','Crédit'],['arb','Arbitrage UCS','Arbitrage'],['autre','Autres commissions','Autres'],['rep','Reprises','Reprises'],['rec','Récurrences','Récurr.']];
+
+/* ============================ Utilitaires ============================ */
+const $=(s,r=document)=>r.querySelector(s);
+const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const r2=x=>Math.round((x+Number.EPSILON)*100)/100;
+const normH=s=>String(s==null?'':s).toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/[^a-z0-9]/g,'');
+const norm=s=>String(s==null?'':s).toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'').trim();
+const genId=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,6);
+function parseNum(v){
+  if(v==null||v==='')return null;
+  if(typeof v==='number')return isFinite(v)?v:null;
+  const t=String(v).replace(/[\s €%]/g,'').replace(',','.');
+  if(t===''||t==='-')return null;
+  const n=Number(t);return isFinite(n)?n:null;
+}
+const ym=(y,m)=>y+'-'+String(m).padStart(2,'0');
+const ymY=s=>+s.slice(0,4), ymM=s=>+s.slice(5,7);
+const todayYM=()=>{const d=new Date();return ym(d.getFullYear(),d.getMonth()+1)};
+function addM(s,n){const t=ymY(s)*12+ymM(s)-1+n;return ym(Math.floor(t/12),t%12+1)}
+const mLong=s=>MOIS_LONG[ymM(s)-1]+' '+ymY(s);
+const mShort=s=>MOIS_COURT[ymM(s)-1]+' '+ymY(s);
+const isYM=s=>typeof s==='string'&&/^\d{4}-(0[1-9]|1[0-2])$/.test(s);
+
+/* ============================ État ============================ */
+const S={
+  dossiers:[], cfg:{objectifs:null,rates:{},mands:[]}, R:Object.assign({},DEF_RATES),
+  sel:todayYM(), tab:'dash', all:false, pend:false, q:'', ftype:'',
+  ready:false, mode:'init', saved:null, slow:false, lastType:'vreg_av', F:null, imp:null
+};
+function applyCfg(x){
+  const c=x&&typeof x==='object'?x:{};
+  S.cfg.objectifs=Array.isArray(c.objectifs)?c.objectifs.filter(o=>o&&isYM(o.from)&&isFinite(+o.amount)).map(o=>({from:o.from,amount:+o.amount})):null;
+  if(S.cfg.objectifs&&!S.cfg.objectifs.length)S.cfg.objectifs=null;
+  S.cfg.rates=c.rates&&typeof c.rates==='object'?c.rates:{};
+  S.cfg.mands=Array.isArray(c.mands)?c.mands.filter(m=>m&&typeof m.n==='string'&&m.n.trim()).map(m=>({n:m.n.trim(),h:m.h?1:0})):[];
+  MANDATAIRES=S.cfg.mands;
+  S.R=Object.assign({},DEF_RATES);
+  for(const k in S.cfg.rates)if(k in DEF_RATES&&isFinite(+S.cfg.rates[k]))S.R[k]=+S.cfg.rates[k];
+}
+function objectifs(){
+  const l=S.cfg.objectifs&&S.cfg.objectifs.length?S.cfg.objectifs:[{from:todayYM(),amount:4000}];
+  return l.slice().sort((a,b)=>a.from<b.from?-1:a.from>b.from?1:0);
+}
+function objectifFor(M){
+  const l=objectifs();let v=l[0].amount;
+  for(const o of l){if(o.from<=M)v=o.amount;else break}
+  return v;
+}
+
+/* ============================ Calculs ============================ */
+function perTier(kind,age){
+  const a=Math.floor(age);
+  if(a<=59)return '59';
+  if(kind==='cu')return a>=64?'64':String(a);
+  return a>=63?'63':String(a);
+}
+/* Retourne {com,rec}. com = null si une donnée obligatoire manque. */
+function calc(d,R){
+  const T=TYPES[d.type];let com=0,rec=0;
+  const m=+d.montant||0;
+  let p=d.partUC==null||d.partUC===''?100:+d.partUC;if(!isFinite(p))p=100;p=Math.min(100,Math.max(0,p))/100;
+  switch(d.type){
+    case 'cu_av':case 'cu_cap':
+      com=m*p*R[d.type+'_uc']/100+m*(1-p)*R[d.type+'_fe']/100;break;
+    case 'cu_per':{
+      if(d.age!=null&&!(d.age>=0))return {com:null,rec:0};
+      const t=d.age==null?'59':perTier('cu',d.age);
+      com=m*p*R['cu_per'+t+'_uc']/100+m*(1-p)*R['cu_per'+t+'_fe']/100;break}
+    case 'vreg_av':{
+      const a=m*12;
+      com=a*p*R.vreg_av_uc/100+a*(1-p)*R.vreg_av_fe/100;
+      rec=m*(p*R.vreg_av_recuc+(1-p)*R.vreg_av_recfe)/100;break}
+    case 'vreg_per':{
+      if(d.age!=null&&!(d.age>=0))return {com:null,rec:0};
+      const t=d.age==null?'59':perTier('vreg',d.age),a=m*12;
+      com=a*p*R['vreg_per'+t+'_uc']/100+a*(1-p)*R['vreg_per'+t+'_fe']/100;break}
+    case 'prev':
+      com=m*12*(d.para?R.prev_para:R.prev_std)/100;break;
+    case 'emp':
+      com=null;break;
+    case 'arb':
+      com=m*R.arb/100;break;
+    default:com=null;
+  }
+  return {com:com==null?null:r2(com),rec:r2(rec)};
+}
+/* Facteur appliqué à la commission : ma part si vente partagée (sh en %), puis retenue Capfinances si partenariat */
+function factorOf(sh,pcap){
+  let f=1;
+  if(sh!=null)f*=sh/100;
+  if(pcap)f*=1-S.R.pcap/100;
+  return f;
+}
+function factorTxt(sh,pcap){
+  const p=[];
+  if(sh!=null)p.push('votre part '+FN.format(sh)+' %');
+  if(pcap)p.push('−'+FN.format(S.R.pcap)+' % Capfinances');
+  return p.join(', ');
+}
+/* Suivi par mandataire : uniquement ceux avec au moins une vente partagée le mois choisi */
+function mandSummary(M){
+  const Y=ymY(M),map=new Map();
+  for(const d of S.dossiers){
+    if(d.prevu||d.paye===false||!d.mand||ymY(d.mois)!==Y||d.mois>M)continue;
+    const ms=[d.mand].concat(d.mand2?[d.mand2]:[]);
+    for(const nm of ms){
+      const k=norm(nm);let o=map.get(k);
+      if(!o){o={nom:nm,n:0,com:0,cum:0};map.set(k,o)}
+      const part=(d.commission||0)/ms.length;
+      o.cum+=part;
+      if(d.mois===M){o.n++;o.com+=part}
+    }
+  }
+  return [...map.values()].filter(o=>o.n>0).map(o=>({nom:o.nom,n:o.n,com:r2(o.com),cum:r2(o.cum)})).sort((a,b)=>b.com-a.com||a.nom.localeCompare(b.nom,'fr'));
+}
+/* Récurrence Vreg AV du mois M (après ajustements de versement ou arrêt) */
+function recAmt(d,M){
+  if(d.prevu||d.paye===false||!TYPES[d.type].rec||!(d.rec>0))return 0;
+  if(M<addM(d.mois,S.R.delai)||(d.arret&&M>=d.arret))return 0;
+  let a=null;
+  if(Array.isArray(d.adj))for(const x of d.adj){if(x.from<=M&&(!a||x.from>=a.from))a=x}
+  if(a)return a.m>0&&d.montant>0?r2(d.rec*a.m/d.montant):0;
+  return d.rec;
+}
+function versementAt(d,M){
+  let a=null;
+  if(Array.isArray(d.adj))for(const x of d.adj){if(x.from<=M&&(!a||x.from>=a.from))a=x}
+  return a?a.m:d.montant;
+}
+/* Frais de bureau : chaque mois, du premier mois d'activité jusqu'au mois en cours (ou au dernier dossier) */
+function fraisFor(M){
+  let a=null,b=null;
+  for(const d of S.dossiers){if(d.prevu||d.paye===false)continue;if(a==null||d.mois<a)a=d.mois;if(b==null||d.mois>b)b=d.mois}
+  if(!a||M<a)return 0;
+  const cur=todayYM();if(!b||cur>b)b=cur;
+  return M<=b?(S.R.frais||0):0;
+}
+function monthSummary(M){
+  const o={cu:0,vreg_av:0,vreg_per:0,prev:0,emp:0,cred:0,arb:0,autre:0,rep:0,rec:0};
+  let n=0,ventes=0,pend=0,pendN=0;
+  for(const d of S.dossiers){
+    if(d.prevu)continue;
+    if(d.mois===M){
+      if(d.paye===false){pend+=d.commission||0;pendN++}   /* signature non commissionnée : suivie à part, ne compte pas */
+      else{
+        o[TYPES[d.type].cat]+=d.commission||0;n++;
+        if(VENTE.has(d.type))ventes+=d.sh!=null?d.sh/100:1;   /* vente partagée : comptée au prorata de ma part */
+      }
+    }
+    o.rec+=recAmt(d,M);
+  }
+  let t=0;CATS.forEach(c=>{o[c[0]]=r2(o[c[0]]);t+=o[c[0]]});
+  o.n=n;o.ventes=r2(ventes);o.pend=r2(pend);o.pendN=pendN;
+  o.total=r2(t);o.obj=objectifFor(M);o.ecart=r2(o.total-o.obj);o.month=M;
+  o.frais=fraisFor(M);o.net=r2(o.total-o.frais);
+  return o;
+}
+
+/* ============================ Enregistrement ============================ */
+const Store={mode:'init',monthsCol:null,cfgDoc:null,q:{},pending:0};
+function setSaved(){S.saved=new Date();Store.pending=Math.max(0,Store.pending-1);renderChip()}
+function enqueue(key,fn){
+  Store.pending++;renderChip();
+  const p=(Store.q[key]||Promise.resolve()).then(fn).then(setSaved,e=>{
+    Store.pending=Math.max(0,Store.pending-1);renderChip();
+    toast('Enregistrement impossible'+(e&&e.message?' : '+e.message:'')+'. Exportez vos données vers Excel par précaution.');
+  });
+  Store.q[key]=p;return p;
+}
+function cleanD(d){const o={};for(const k in d){const v=d[k];if(v!==undefined&&v!==null&&v!==''&&!(typeof v==='number'&&!isFinite(v)))o[k]=v}return o}
+function saveLocal(){
+  try{localStorage.setItem('suivi-ca-romain-corbard-v1',JSON.stringify({dossiers:S.dossiers.map(cleanD),cfg:S.cfg}));S.saved=new Date()}catch(e){Store.mode='memory'}
+  renderChip();
+}
+function persistMonth(M){
+  if(Store.mode==='cloud'){
+    const items=S.dossiers.filter(d=>d.mois===M).map(cleanD);
+    return enqueue('m'+M,()=>items.length?Store.monthsCol.doc('m'+M).set({mois:M,items}):Store.monthsCol.doc('m'+M).delete());
+  }
+  saveLocal();return Promise.resolve();
+}
+async function persistMonths(set){
+  const l=[...set];
+  if(Store.mode!=='cloud'){saveLocal();return}
+  for(let i=0;i<l.length;i+=4)await Promise.all(l.slice(i,i+4).map(persistMonth));
+}
+function persistCfg(){
+  if(Store.mode==='cloud'){
+    const o={objectifs:objectifs(),rates:S.cfg.rates,mands:S.cfg.mands};
+    return enqueue('cfg',()=>Store.cfgDoc.set(o));
+  }
+  saveLocal();return Promise.resolve();
+}
+function loadLocal(){
+  try{
+    const x=JSON.parse(localStorage.getItem('suivi-ca-romain-corbard-v1')||'null');
+    if(x){S.dossiers=(x.dossiers||[]).filter(validD);applyCfg(x.cfg)}
+    Store.mode='local';
+  }catch(e){Store.mode='memory'}
+}
+const validD=d=>d&&TYPES[d.type]&&isYM(d.mois);
+async function initStore(){
+  let db=null,uid=null;
+  try{
+    if(typeof claude!=='undefined'&&claude&&claude.use){
+      const user=await claude.use('user');
+      uid=user?await user.id():null;
+      db=await claude.use('db');
+    }
+  }catch(e){db=null}
+  if(db&&uid){
+    Store.mode='cloud';
+    const base=db.doc('data/users/'+uid+'/app');
+    Store.monthsCol=base.collection('mois');
+    Store.cfgDoc=db.doc('data/users/'+uid+'/config');
+    let gm=false,gc=false;
+    const done=()=>{
+      if(!(gm&&gc))return;
+      const sig=JSON.stringify([S.dossiers,S.cfg]);
+      if(S.ready&&sig===Store.sig)return;
+      Store.sig=sig;S.ready=true;S.slow=false;render();
+    };
+    const t=setTimeout(()=>{if(!S.ready){S.slow=true;render()}},10000);
+    Store.monthsCol.onSnapshot(snap=>{
+      const l=[];
+      snap.docs.forEach(ds=>{const x=ds.data()||{};(Array.isArray(x.items)?x.items:[]).forEach(it=>{if(validD(it))l.push(JSON.parse(JSON.stringify(it)))})});
+      S.dossiers=l;gm=true;clearTimeout(t);done();
+    },e=>{toast('Lecture des données impossible ('+(e&&e.code||'erreur')+').')});
+    Store.cfgDoc.onSnapshot(ds=>{applyCfg(ds.exists?ds.data():null);gc=true;done()},()=>{});
+  }else{
+    loadLocal();S.ready=true;render();
+  }
+}
+
+/* ============================ Rendu ============================ */
+function renderChip(){
+  const c=$('#chip');if(!c)return;
+  let txt,warn=false;
+  if(!S.ready){txt='Chargement de vos données…'}
+  else if(Store.mode==='cloud'){
+    txt=Store.pending>0?'Enregistrement…':(S.saved?'Enregistré à '+S.saved.toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'}):'Données enregistrées sur votre compte');
+  }else if(Store.mode==='local'){txt='Enregistrement dans ce navigateur uniquement : exportez régulièrement vers Excel';warn=true}
+  else{txt='Aucun enregistrement possible ici : exportez vers Excel avant de fermer';warn=true}
+  c.textContent=txt;c.classList.toggle('warn',warn);
+}
+function render(){
+  renderChip();
+  $('#bNew').disabled=!S.ready;
+  document.querySelectorAll('.tab').forEach(b=>b.setAttribute('aria-selected',String(b.dataset.v===S.tab)));
+  const m=$('#main');
+  if(!S.ready){m.innerHTML='<div class="card empty">'+(S.slow?'Vos données ne répondent pas encore. Vérifiez la connexion : la page se mettra à jour toute seule dès qu\'elles arrivent.':'Chargement de vos données…')+'</div>';return}
+  m.innerHTML=S.tab==='dash'?viewDash():S.tab==='dossiers'?viewDossiers():S.tab==='prevus'?viewPrevus():S.tab==='rec'?viewRec():viewReglages();
+}
+function periodBar(extra){
+  return '<div class="period"><button class="icon" data-act="prev" aria-label="Mois précédent">‹</button><h2>'+esc(mLong(S.sel))+'</h2><button class="icon" data-act="next" aria-label="Mois suivant">›</button><button class="btn sm" data-act="today">Mois en cours</button>'+(extra||'')+'</div>';
+}
+
+/* ---------- Tableau de bord ---------- */
+function viewDash(){
+  const M=S.sel,Y=ymY(M),cur=todayYM();
+  const sm=monthSummary(M);
+  const year=[];for(let i=1;i<=12;i++)year.push(monthSummary(ym(Y,i)));
+  let cum=0,cumObj=0;for(const x of year){if(x.month<=M){cum+=x.total;cumObj+=x.obj}}
+  cum=r2(cum);cumObj=r2(cumObj);
+  const pendAll=S.dossiers.filter(d=>!d.prevu&&d.paye===false).sort((a,b)=>a.mois<b.mois?-1:a.mois>b.mois?1:a.nom.localeCompare(b.nom,'fr'));
+  const pendTot=r2(pendAll.reduce((a,d)=>a+(d.commission||0),0));
+  const pct=sm.obj>0?Math.round(sm.total/sm.obj*100):0;
+  const reached=sm.total>=sm.obj&&sm.obj>0;
+  const tiles=
+   '<div class="tile"><span class="l">Commissions du mois</span><span class="v">'+eur(sm.total)+'</span><span class="s">dont '+eur(sm.rec)+' de récurrences · '+FN.format(sm.ventes)+' vente'+(sm.ventes>1?'s':'')+'</span></div>'+
+   '<div class="tile"><span class="l">Objectif du mois</span><span class="v">'+eur0(sm.obj)+'</span><div class="meter" role="img" aria-label="'+pct+' % de l\'objectif"><i style="width:'+Math.max(0,Math.min(100,pct))+'%"></i></div><span class="s">'+pct+' % atteint</span></div>'+
+   '<div class="tile"><span class="l">'+(reached?'Au-dessus de l\'objectif':'Reste à faire')+'</span><span class="v">'+eur(Math.abs(sm.ecart))+'</span>'+(reached?'<span class="pill good">✓ Objectif atteint</span>':'<span class="pill warn">En cours</span>')+'</div>'+
+   '<div class="tile pt"><span class="l">En attente de commissionnement</span><span class="v">'+eur(pendTot)+'</span><span class="s">'+pendAll.length+' signature'+(pendAll.length>1?'s':'')+' non comptée'+(pendAll.length>1?'s':'')+'</span></div>'+
+   '<div class="tile"><span class="l">Cumul '+Y+' (jusqu\'à '+esc(MOIS_COURT[ymM(M)-1])+')</span><span class="v">'+eur(cum)+'</span><span class="s">Objectif cumulé '+eur0(cumObj)+' · écart '+(cum-cumObj>=0?'+':'−')+eur(Math.abs(r2(cum-cumObj)))+'</span></div>';
+  // détail du mois
+  let maxAbs=0;CATS.forEach(([k])=>{maxAbs=Math.max(maxAbs,Math.abs(sm[k]))});
+  const rows=CATS.filter(([k])=>sm[k]!==0).map(([k,l])=>'<div class="row"><span>'+esc(l)+'</span><div class="bar"><i style="width:'+(maxAbs?Math.abs(sm[k])/maxAbs*100:0)+'%;background:var(--c-'+(sm[k]<0?'rep':k)+')"></i></div><span class="n">'+eur(sm[k])+'</span></div>').join('');
+  const sl=(a,b,bold)=>'<div class="row"><span'+(bold?' style="font-weight:600"':'')+'>'+a+'</span><span></span><span class="n"'+(bold?' style="font-weight:600"':'')+'>'+b+'</span></div>';
+  let foot='';
+  if(sm.frais)foot='<div class="rows" style="margin-top:12px;padding-top:12px;border-top:1px solid var(--line)">'+sl('Total commissions',eur(sm.total),true)+sl('Frais de bureau','−'+eur(sm.frais))+sl('Net après frais',eur(sm.net),true)+'</div>';
+  const pendCard=pendAll.length?'<div class="card pendc"><h3>Signatures à commissionner <span class="pill warn">'+pendAll.length+'</span></h3><p class="hint">Suivi de ce qui reste à valider. Ces signatures ne comptent pas encore dans vos commissions, votre objectif ni votre nombre de ventes : cochez-les dès que la commission est versée (elles peuvent être commissionnées un autre mois que celui de la signature).</p><div class="tw"><table class="syn"><thead><tr><th>Signé en</th><th>Client</th><th>Contrat</th><th class="r">Commission attendue</th><th>Commissionnée</th></tr></thead><tbody>'+pendAll.map(d=>'<tr><td>'+esc(mShort(d.mois))+'</td><td><b>'+esc(d.nom)+'</b> '+esc(d.prenom||'')+'</td><td>'+esc(TYPES[d.type].label)+(d.montant!=null?' · '+eur0(d.montant):'')+'</td><td class="r">'+eur(d.commission)+'</td><td><input type="checkbox" data-pay="'+esc(d.id)+'" aria-label="Marquer comme commissionnée"></td></tr>').join('')+'</tbody><tfoot><tr><td colspan="3">Total en attente</td><td class="r">'+eur(pendTot)+'</td><td></td></tr></tfoot></table></div></div>':'';
+  const detail='<div class="card"><h3>Détail de '+esc(mLong(M))+' <span class="muted" style="font-weight:400;font-size:13px">· signatures commissionnées</span></h3>'+(rows?'<div class="rows">'+rows+'</div>':'<div class="empty">Aucune commission ce mois-ci. Utilisez « + Nouveau dossier » pour en ajouter.</div>')+foot+'</div>';
+  // contrats à signer (rappels)
+  const pl=S.dossiers.filter(d=>d.prevu&&d.mois<=addM(M,1)&&(d.mois>=M||M===cur)).sort((a,b)=>a.mois<b.mois?-1:a.mois>b.mois?1:a.nom.localeCompare(b.nom,'fr'));
+  const prevCard=pl.length?'<div class="card"><h3>À signer</h3><div class="tw"><table class="syn"><thead><tr><th>Mois prévu</th><th>Client</th><th>Contrat</th><th>Rappel</th><th class="r">Estimation</th><th></th></tr></thead><tbody>'+pl.map(d=>'<tr><td>'+esc(mShort(d.mois))+(d.mois<cur?' <span class="pill warn">En retard</span>':'')+'</td><td><b>'+esc(d.nom)+'</b> '+esc(d.prenom||'')+'</td><td>'+esc(TYPES[d.type].label)+(d.montant!=null?' · '+eur0(d.montant):'')+'</td><td>'+(esc(d.note||'')||'<span class="muted">–</span>')+'</td><td class="r">'+eur(d.commission)+'</td><td class="r"><button class="btn sm" data-act="sign" data-id="'+esc(d.id)+'">Signer</button></td></tr>').join('')+'</tbody></table></div><p class="hint" style="margin:10px 0 0">Contrats prévus, non comptés dans vos commissions tant qu\'ils ne sont pas validés. <button class="link" style="text-transform:none" data-act="tab" data-v="prevus">Voir tous les contrats à prévoir</button></p></div>':'';
+  // suivi des ventes partagées : seulement les mandataires avec une vente ce mois-ci
+  const md=mandSummary(M);
+  let mandCard='<div class="card"><h3>Ventes partagées en '+esc(mLong(M))+'</h3>';
+  if(md.length){
+    const tn=md.reduce((a,x)=>a+x.n,0),tc=r2(md.reduce((a,x)=>a+x.com,0)),tcum=r2(md.reduce((a,x)=>a+x.cum,0));
+    mandCard+='<div class="tw"><table class="syn"><thead><tr><th>Mandataire</th><th class="r">Dossiers</th><th class="r">Ma commission du mois</th><th class="r">Cumul '+Y+'</th></tr></thead><tbody>'+
+      md.map(x=>'<tr><td><b>'+esc(x.nom)+'</b></td><td class="r">'+x.n+'</td><td class="r">'+eur(x.com)+'</td><td class="r">'+eur(x.cum)+'</td></tr>').join('')+
+      '</tbody>'+(md.length>1?'<tfoot><tr><td>Total</td><td class="r">'+tn+'</td><td class="r">'+eur(tc)+'</td><td class="r">'+eur(tcum)+'</td></tr></tfoot>':'')+'</table></div>'+
+      '<p class="hint" style="margin:10px 0 0">Part retenue pour vous (après partage et retenue Capfinances éventuelle), hors récurrences. Seuls les mandataires avec une vente ce mois-ci sont affichés ; le cumul court de janvier au mois affiché.</p>';
+  }else mandCard+='<div class="empty">Aucune vente partagée ce mois-ci.</div>';
+  mandCard+='</div>';
+  // graphique empilé par catégorie, reprises en rouge sous la ligne zéro
+  const STACK=['vreg_per','cu','vreg_av','prev','emp','cred','arb','autre','rec'];
+  const CL={};CATS.forEach(c=>CL[c[0]]=c[1]);
+  year.forEach(x=>{x.negT=r2(CATS.reduce((a,c)=>a+Math.max(0,-x[c[0]]),0));x.gross=r2(STACK.reduce((a,k)=>a+Math.max(0,x[k]),0));x.pp=Math.max(0,x.pend);x.top=r2(x.gross+x.pp)});
+  const peak=Math.max(1,...year.map(x=>Math.max(x.top,x.obj))),negMax=Math.max(0,...year.map(x=>x.negT));
+  const step=niceStep((peak+negMax)/4);const top=step*Math.ceil(peak/step),bot=negMax>0?-step*Math.ceil(negMax/step):0;
+  const pc=v=>(v-bot)/(top-bot)*100;
+  let grid='',yax='';
+  for(let v=bot;v<=top+1e-9;v+=step){const w=Math.round(v*100)/100;grid+='<div class="gl'+(w===0?' z':'')+'" style="bottom:'+pc(w)+'%"></div>';yax+='<span style="bottom:'+pc(w)+'%">'+(Math.abs(top)>=10000?FN.format(w/1000)+' k':FN.format(w))+' €</span>'}
+  const seg=(a,b,k,rad)=>'<span class="sg" style="bottom:'+pc(a)+'%;height:'+(pc(b)-pc(a))+'%;background:var(--c-'+k+');'+(rad?'border-radius:3px 3px 0 0':'')+'"></span>';
+  const cols=year.map(x=>{
+    let cu=0,segs='';const act=STACK.filter(k=>x[k]>0);
+    act.forEach((k,i)=>{segs+=seg(cu,cu+x[k],k,i===act.length-1);cu+=x[k]});
+    if(x.negT>0)segs+=seg(-x.negT,0,'rep');
+    if(x.pp>0)segs+='<span class="sg pnd" style="bottom:'+pc(x.gross)+'%;height:'+(pc(x.gross+x.pp)-pc(x.gross))+'%"></span>';
+    const fut=x.month>cur;
+    const tip=mLong(x.month)+'\n'+CATS.filter(c=>x[c[0]]).map(c=>c[1]+' : '+eur(x[c[0]])).join('\n')+'\nTotal commissionné : '+eur(x.total)+(x.pend?'\nEn attente de commissionnement : '+eur(x.pend)+' (non compté)':'')+'\nObjectif : '+eur0(x.obj)+' (écart '+(x.ecart>=0?'+':'−')+eur(Math.abs(x.ecart))+')'+(fut?'\nMois à venir : récurrences déjà acquises':'');
+    return '<button class="col" data-act="pick" data-m="'+x.month+'" data-tip="'+esc(tip)+'" aria-pressed="'+(x.month===M)+'" aria-label="'+esc(tip.replace(/\n/g,', '))+'">'+
+      '<span class="st">'+segs+'</span><span class="o" style="bottom:'+pc(x.obj)+'%"></span>'+
+      (x.month===M?'<span class="t" style="bottom:calc('+pc(Math.max(0,x.top))+'% + 6px)">'+eur0(x.total)+'</span>':'')+'</button>';
+  }).join('');
+  const xl=year.map(x=>'<span class="'+(x.month>cur?'f':'')+'"><span class="s">'+MOIS_COURT[ymM(x.month)-1]+'</span><span class="i">'+MOIS_COURT[ymM(x.month)-1][0].toUpperCase()+'</span></span>').join('');
+  const used=STACK.filter(k=>year.some(x=>x[k]>0));
+  const key=used.map(k=>'<span><i style="background:var(--c-'+k+')"></i>'+esc(CL[k])+'</span>').join('')+(negMax>0?'<span><i style="background:var(--c-rep)"></i>Reprises</span>':'')+(year.some(x=>x.pp>0)?'<span><i class="pnd"></i>Non commissionné (non compté)</span>':'')+'<span><i class="ln"></i>Objectif du mois</span>';
+  const chart='<div class="chart"><div class="yax">'+yax+'</div><div class="plot">'+grid+'<div class="cols">'+cols+'</div></div></div>'+
+    '<div class="xl"><span></span><div>'+xl+'</div></div><div class="key">'+key+'</div>';
+  // table annuelle
+  const tot={};[...CATS.map(c=>c[0]),'total','obj','ecart'].forEach(k=>tot[k]=r2(year.reduce((a,x)=>a+x[k],0)));
+  const th='<tr><th>Mois</th>'+CATS.map(c=>'<th class="r">'+esc(c[2])+'</th>').join('')+'<th class="r">Total</th><th class="r">Objectif</th><th class="r">Écart</th></tr>';
+  const tr=year.map(x=>'<tr class="'+(x.month===M?'sel':'')+'"><td><button class="link" data-act="pick" data-m="'+x.month+'">'+MOIS_LONG[ymM(x.month)-1]+'</button></td>'+CATS.map(([k])=>'<td class="r">'+(x[k]?n2(x[k]):'<span class="muted">–</span>')+'</td>').join('')+'<td class="r"><b>'+n2(x.total)+'</b></td><td class="r">'+n2(x.obj)+'</td><td class="r">'+(x.ecart>=0?'+':'−')+n2(Math.abs(x.ecart))+'</td></tr>').join('');
+  const tf='<tr><td>Total '+Y+'</td>'+CATS.map(([k])=>'<td class="r">'+n2(tot[k])+'</td>').join('')+'<td class="r">'+n2(tot.total)+'</td><td class="r">'+n2(tot.obj)+'</td><td class="r">'+(tot.ecart>=0?'+':'−')+n2(Math.abs(tot.ecart))+'</td></tr>';
+  const yearCard='<div class="card"><h3>Année '+Y+'</h3>'+chart+'</div>'+
+    '<div class="card"><h3>Synthèse mensuelle '+Y+' (en €)</h3><div class="tw"><table class="syn"><thead>'+th+'</thead><tbody>'+tr+'</tbody><tfoot>'+tf+'</tfoot></table></div></div>';
+  return periodBar()+'<div class="tiles">'+tiles+'</div>'+prevCard+pendCard+detail+mandCard+yearCard;
+}
+function niceStep(raw){
+  const e=Math.pow(10,Math.floor(Math.log10(raw))),f=raw/e;
+  return (f<=1?1:f<=2?2:f<=2.5?2.5:f<=5?5:10)*e;
+}
+
+/* ---------- Dossiers ---------- */
+function filtered(){
+  const q=norm(S.q);
+  return S.dossiers.filter(d=>!d.prevu&&(S.pend?d.paye===false:(S.all||d.mois===S.sel))&&(!S.ftype||d.type===S.ftype)&&(!q||norm(d.nom+' '+(d.prenom||'')).includes(q)))
+    .sort((a,b)=>a.mois<b.mois?1:a.mois>b.mois?-1:(a.nom+a.prenom).localeCompare(b.nom+b.prenom,'fr'));
+}
+function detailTxt(d){
+  const T=TYPES[d.type],p=[];
+  if(T.part&&d.partUC!=null&&d.partUC<100)p.push('Fonds euro '+FN.format(r2(100-d.partUC))+' %');
+  if(T.age&&d.age!=null)p.push(d.age+' ans');
+  if(d.type==='prev')p.push(d.para?'Paramédicale':'Standard');
+  if(d.mand)p.push('Partagé avec '+d.mand+(d.mand2?' et '+d.mand2:'')+(d.sh!=null?' (ma part '+FN.format(d.sh)+' %)':''));
+  if(d.dcom&&d.dcom!==d.mois)p.push('Commissionnée en '+mShort(d.dcom));
+  if(d.pcap)p.push('Partenariat −'+FN.format(S.R.pcap)+' %');
+  if(d.ajust)p.push('Commission ajustée');
+  if(d.arret)p.push('Arrêt dès '+mShort(d.arret));
+  return p.join(' · ');
+}
+function listHTML(){
+  const l=filtered();
+  if(!l.length)return '<div class="empty">'+(S.pend?'Toutes les signatures sont commissionnées.':'Aucun dossier'+(S.all?'':' pour '+esc(mLong(S.sel))))+'</div>';
+  const T=TYPES;
+  const rows=l.map(d=>'<tr class="'+(d.paye===false?'pend':'')+'"><td data-l="Mois">'+esc(mShort(d.mois))+'</td><td data-l="Client"><b>'+esc(d.nom)+'</b> '+esc(d.prenom||'')+(d.note?'<div class="muted">'+esc(d.note)+'</div>':'')+'</td><td data-l="Type">'+esc(T[d.type].label)+'</td><td class="r" data-l="Montant">'+(d.montant!=null?eur(d.montant):'<span class="muted">–</span>')+'</td><td data-l="Détail" class="full">'+(esc(detailTxt(d))||'<span class="muted">–</span>')+'</td><td class="r" data-l="Commission"><b'+(d.paye===false?' class="muted"':'')+'>'+eur(d.commission)+'</b>'+(d.paye===false?'<div><span class="pill warn">En attente</span></div>':'')+(d.brut!=null?'<div class="muted">sur '+eur(d.brut)+'</div>':'')+'</td><td class="r" data-l="Récurrence / mois">'+(d.rec>0&&T[d.type].rec?eur(d.rec):'<span class="muted">–</span>')+'</td><td data-l="Commissionnée"><input type="checkbox" data-pay="'+esc(d.id)+'" aria-label="Commissionnée" '+(d.paye===false?'':'checked')+'></td><td class="full nolab"><div class="acts"><button class="btn sm" data-act="edit" data-id="'+esc(d.id)+'">Modifier</button><button class="btn sm danger" data-act="del" data-id="'+esc(d.id)+'">Supprimer</button></div></td></tr>').join('');
+  const sum=r2(l.reduce((a,d)=>a+(d.paye===false?0:d.commission||0),0)),sumP=r2(l.reduce((a,d)=>a+(d.paye===false?d.commission||0:0),0));
+  const sm=S.all?null:monthSummary(S.sel);
+  return '<div class="tw"><table class="dt"><thead><tr><th>Mois</th><th>Client</th><th>Type</th><th class="r">Montant</th><th>Détail</th><th class="r">Commission</th><th class="r">Récurrence / mois</th><th>Commissionnée</th><th></th></tr></thead><tbody>'+rows+'</tbody></table></div>'+
+    '<p class="hint" style="margin:12px 0 0">'+l.length+' dossier'+(l.length>1?'s':'')+' · commissionnées : <b>'+eur(sum)+'</b>'+(sumP?' · en attente (non comptées) : <b>'+eur(sumP)+'</b>':'')+(sm?' · récurrences de '+esc(MOIS_LONG[ymM(S.sel)-1])+' (dossiers plus anciens) : <b>'+eur(sm.rec)+'</b>':'')+'</p>';
+}
+function viewDossiers(){
+  const opts='<option value="">Tous les types</option>'+Object.entries(TYPES).map(([k,t])=>'<option value="'+k+'"'+(S.ftype===k?' selected':'')+'>'+esc(t.label)+'</option>').join('');
+  return periodBar('<span class="spacer"></span>')+
+   '<div class="card"><div class="toolbar"><label><input type="checkbox" id="fAll" '+(S.all?'checked':'')+'> Tous les mois</label><label><input type="checkbox" id="fPend" '+(S.pend?'checked':'')+'> Reste à commissionner</label><input type="search" id="fQ" placeholder="Rechercher un client" aria-label="Rechercher un client" value="'+esc(S.q)+'"><select id="fT" aria-label="Filtrer par type">'+opts+'</select></div></div>'+
+   '<div class="card" id="dl">'+listHTML()+'</div>';
+}
+
+/* ---------- À prévoir ---------- */
+function viewPrevus(){
+  const l=S.dossiers.filter(d=>d.prevu).sort((a,b)=>a.mois<b.mois?-1:a.mois>b.mois?1:a.nom.localeCompare(b.nom,'fr'));
+  const cur=todayYM();
+  const rows=l.map(d=>'<tr><td data-l="Mois prévu">'+esc(mShort(d.mois))+(d.mois<cur?' <span class="pill warn">En retard</span>':'')+'</td><td data-l="Client"><b>'+esc(d.nom)+'</b> '+esc(d.prenom||'')+'</td><td data-l="Contrat">'+esc(TYPES[d.type].label)+'</td><td class="r" data-l="Montant">'+(d.montant!=null?eur(d.montant):'<span class="muted">à confirmer</span>')+'</td><td data-l="Rappel" class="full">'+(esc(d.note||'')||'<span class="muted">–</span>')+(detailTxt(d)?'<div class="muted">'+esc(detailTxt(d))+'</div>':'')+'</td><td class="r" data-l="Commission estimée">'+eur(d.commission)+'</td><td class="full nolab"><div class="acts"><button class="btn sm primary" data-act="sign" data-id="'+esc(d.id)+'">Signer</button><button class="btn sm" data-act="edit" data-id="'+esc(d.id)+'">Modifier</button><button class="btn sm danger" data-act="del" data-id="'+esc(d.id)+'">Supprimer</button></div></td></tr>').join('');
+  const tot=r2(l.reduce((a,d)=>a+(d.commission||0),0));
+  return '<div class="period"><h2 style="text-transform:none">Contrats à prévoir</h2><span class="spacer"></span><button class="btn primary" data-act="newprevu">+ Prévoir un contrat</button></div>'+
+    '<div class="card"><p class="hint">Créez à l\'avance les contrats à faire un prochain mois (par exemple un rachat en cours : le contrat se signe quand le client a récupéré l\'argent). Ils apparaissent en rappel sur le tableau de bord du mois prévu, mais ne comptent pas dans vos commissions tant que vous ne les avez pas validés avec « Signer ».</p>'+
+    (l.length?'<div class="tw"><table class="dt"><thead><tr><th>Mois prévu</th><th>Client</th><th>Contrat</th><th class="r">Montant</th><th>Rappel</th><th class="r">Commission estimée</th><th></th></tr></thead><tbody>'+rows+'</tbody></table></div><p class="hint" style="margin:12px 0 0">'+l.length+' contrat'+(l.length>1?'s':'')+' à prévoir · commission estimée si tout est signé : <b>'+eur(tot)+'</b></p>':'<div class="empty">Aucun contrat à prévoir pour le moment.</div>')+'</div>';
+}
+
+/* ---------- Récurrences Vreg AV ---------- */
+function recList(){
+  const cur=todayYM();
+  return S.dossiers.filter(d=>!d.prevu&&d.paye!==false&&TYPES[d.type].rec&&d.rec>0).map(d=>{
+    const start=addM(d.mois,S.R.delai),at=start>cur?start:cur;
+    const now=recAmt(d,cur),full=recAmt(d,at);
+    let st;
+    if(d.arret&&d.arret<=cur)st='stop';
+    else if(start>cur)st=full>0?'wait':'stop';
+    else st=now>0?'on':'stop';
+    return {d,start,now,full,st,vers:versementAt(d,at)};
+  }).sort((a,b)=>a.start<b.start?-1:a.start>b.start?1:a.d.nom.localeCompare(b.d.nom,'fr'));
+}
+function viewRec(){
+  const l=recList(),cur=todayYM();
+  const on=l.filter(x=>x.st==='on'),wait=l.filter(x=>x.st==='wait');
+  const sNow=r2(on.reduce((a,x)=>a+x.now,0)),sWait=r2(wait.reduce((a,x)=>a+x.full,0)),sAll=r2(sNow+sWait);
+  const tiles='<div class="tiles">'+
+    '<div class="tile"><span class="l">Récurrence perçue en '+esc(mLong(cur))+'</span><span class="v">'+eur(sNow)+'</span><span class="s">'+on.length+' contrat'+(on.length>1?'s':'')+' en cours</span></div>'+
+    '<div class="tile"><span class="l">À venir (déjà signés)</span><span class="v">'+eur(sWait)+'</span><span class="s">par mois, sur '+wait.length+' contrat'+(wait.length>1?'s':'')+'</span></div>'+
+    '<div class="tile"><span class="l">Quand tout sera démarré</span><span class="v">'+eur(sAll)+'</span><span class="s">par mois, versements actuels</span></div></div>';
+  const pill=x=>x.st==='on'?'<span class="pill good">En cours</span>':x.st==='wait'?'<span class="pill warn">À venir</span>':'<span class="pill" style="color:var(--ink2)">Arrêtée</span>';
+  const rows=l.map(x=>{
+    const d=x.d,adj=(d.adj||[]).slice().sort((a,b)=>a.from<b.from?-1:1).map(a=>'dès '+MOIS_COURT[ymM(a.from)-1]+' '+ymY(a.from)+' : '+(a.m>0?eur(a.m):'arrêt')).join(' · ');
+    return '<tr><td data-l="Client"><b>'+esc(d.nom)+'</b> '+esc(d.prenom||'')+'</td><td data-l="Signé en">'+esc(mShort(d.mois))+'</td><td class="r" data-l="Versement mensuel">'+eur(d.montant)+(adj?'<div class="muted">'+esc(adj)+'</div>':'')+'</td><td data-l="Début de la récurrence"><b>'+esc(mShort(x.start))+'</b></td><td class="r" data-l="Récurrence / mois">'+(x.st==='stop'?'<span class="muted">–</span>':'<b>'+eur(x.st==='wait'?x.full:x.now)+'</b>')+'</td><td data-l="Statut">'+pill(x)+(d.arret&&d.arret>cur?'<div class="muted">arrêt dès '+esc(mShort(d.arret))+'</div>':'')+'</td><td class="full nolab"><div class="acts"><button class="btn sm" data-act="adj" data-id="'+esc(d.id)+'">Ajuster les versements</button></div></td></tr>';
+  }).join('');
+  return '<div class="period"><h2 style="text-transform:none">Récurrences Vreg assurance vie</h2></div>'+tiles+
+    '<div class="card"><p class="hint">Tous vos versements réguliers en assurance vie. La récurrence démarre '+esc(String(S.R.delai))+' mois après la signature, au taux de '+esc(FN.format(S.R.vreg_av_recuc))+' % du versement mensuel (UC). Si le client baisse ou arrête ses versements, utilisez « Ajuster les versements » : la récurrence est recalculée à partir du mois indiqué.</p>'+
+    (l.length?'<div class="tw"><table class="dt"><thead><tr><th>Client</th><th>Signé en</th><th class="r">Versement mensuel</th><th>Début de la récurrence</th><th class="r">Récurrence / mois</th><th>Statut</th><th></th></tr></thead><tbody>'+rows+'</tbody></table></div>':'<div class="empty">Aucun Vreg assurance vie enregistré.</div>')+'</div>';
+}
+function adjHTML(id){
+  const d=S.dossiers.find(x=>x.id===id);if(!d)return '';
+  const cur=todayYM();
+  const hist=(d.adj||[]).slice().sort((a,b)=>a.from<b.from?-1:1);
+  return '<div class="dlg"><h2>Ajuster les versements</h2><p class="hint" style="margin:0"><b>'+esc(d.nom+' '+(d.prenom||''))+'</b> · versement mensuel initial '+eur(d.montant)+' · récurrence initiale '+eur(d.rec)+' par mois</p>'+
+    (hist.length?'<div class="rows">'+hist.map((a,i)=>'<div class="row" style="grid-template-columns:1fr auto auto"><span>Dès '+esc(mLong(a.from))+' : '+(a.m>0?'<b>'+eur(a.m)+'</b> par mois':'<b>versements arrêtés</b>')+'</span><span class="muted">'+(a.m>0?eur(r2(d.rec*a.m/d.montant))+' de récurrence':'')+'</span><button class="btn sm danger" data-act="adjdel" data-id="'+esc(d.id)+'" data-i="'+i+'">Retirer</button></div>').join('')+'</div>':'')+
+    '<div class="grid2"><label>À partir du mois<div class="pair">'+monthSel('id="adjM"',ymM(cur))+yearSel('id="adjY"',ymY(cur))+'</div></label><label>Nouveau versement mensuel (€)<input id="adjV" inputmode="decimal" placeholder="0 = versements arrêtés"></label></div>'+
+    '<div class="preview" id="adjP" data-id="'+esc(d.id)+'"><span class="muted">Indiquez le nouveau versement : 0 pour des versements arrêtés.</span></div><p class="err" id="adjErr" role="alert"></p>'+
+    '<div class="btns"><button class="btn" data-act="close">Fermer</button><button class="btn primary" data-act="adjsave" data-id="'+esc(d.id)+'">Enregistrer l\'ajustement</button></div></div>';
+}
+
+/* ---------- Réglages ---------- */
+function monthSel(id,val,empty){
+  return '<select '+id+'>'+(empty?'<option value="">–</option>':'')+MOIS_LONG.map((m,i)=>'<option value="'+(i+1)+'"'+(val===i+1?' selected':'')+'>'+m+'</option>').join('')+'</select>';
+}
+function yearSel(id,val,empty){
+  const y0=new Date().getFullYear();const set=new Set([y0-3,y0-2,y0-1,y0,y0+1,y0+2]);if(val)set.add(val);
+  return '<select '+id+'>'+(empty?'<option value="">–</option>':'')+[...set].sort().map(y=>'<option value="'+y+'"'+(val===y?' selected':'')+'>'+y+'</option>').join('')+'</select>';
+}
+function rateRow(label,uc,fe,extra){
+  const c=(k)=>k?'<td class="r"><input data-rate="'+k+'" inputmode="decimal" value="'+esc(FN.format(S.R[k]))+'" aria-label="'+esc(label+' '+k)+'"> %</td>':'<td class="r muted">–</td>';
+  return '<tr><td>'+esc(label)+'</td>'+c(uc)+c(fe)+(extra!==undefined?c(extra):'')+'</tr>';
+}
+function viewReglages(){
+  const ob=objectifs();
+  const obRows=ob.map((o,i)=>'<tr><td>'+monthSel('data-ob="m" data-i="'+i+'"',ymM(o.from))+' '+yearSel('data-ob="y" data-i="'+i+'"',ymY(o.from))+'</td><td class="r"><input data-ob="a" data-i="'+i+'" inputmode="decimal" value="'+esc(FN.format(o.amount))+'" aria-label="Objectif mensuel en euros"> €</td><td class="r">'+(ob.length>1?'<button class="btn sm danger" data-act="obdel" data-i="'+i+'">Retirer</button>':'')+'</td></tr>').join('');
+  const objCard='<div class="card"><h3>Objectif de commissions mensuel</h3><p class="hint">Chaque ligne s\'applique à partir du mois indiqué, jusqu\'à la ligne suivante. La première ligne vaut aussi pour les mois qui la précèdent.</p><div class="tw"><table><thead><tr><th>À partir de</th><th class="r">Objectif mensuel</th><th></th></tr></thead><tbody>'+obRows+'</tbody></table></div><p style="margin:12px 0 0"><button class="btn" data-act="obadd">+ Ajouter un changement d\'objectif</button></p></div>';
+  const cu='<div><h3>CU (versement unique ou transfert)</h3><table><thead><tr><th>Contrat</th><th class="r">UC</th><th class="r">Fonds euro</th></tr></thead><tbody>'+
+    rateRow('Assurance vie','cu_av_uc','cu_av_fe')+rateRow('Capitalisation','cu_cap_uc','cu_cap_fe')+
+    rateRow('PER jusqu\'à 59 ans','cu_per59_uc','cu_per59_fe')+rateRow('PER 60 ans','cu_per60_uc','cu_per60_fe')+rateRow('PER 61 ans','cu_per61_uc','cu_per61_fe')+rateRow('PER 62 ans','cu_per62_uc','cu_per62_fe')+rateRow('PER 63 ans','cu_per63_uc','cu_per63_fe')+rateRow('PER 64 ans et plus','cu_per64_uc','cu_per64_fe')+'</tbody></table></div>';
+  const vr='<div><h3>Vreg (sur 12 mois de versements)</h3><table><thead><tr><th>Contrat</th><th class="r">UC</th><th class="r">Fonds euro</th></tr></thead><tbody>'+
+    rateRow('Assurance vie','vreg_av_uc','vreg_av_fe')+rateRow('Récurrence assurance vie','vreg_av_recuc','vreg_av_recfe')+
+    rateRow('PER jusqu\'à 59 ans','vreg_per59_uc','vreg_per59_fe')+rateRow('PER 60 ans','vreg_per60_uc','vreg_per60_fe')+rateRow('PER 61 ans','vreg_per61_uc','vreg_per61_fe')+rateRow('PER 62 ans','vreg_per62_uc','vreg_per62_fe')+rateRow('PER 63 ans et plus','vreg_per63_uc','vreg_per63_fe')+'</tbody></table></div>';
+  const ot='<div><h3>Autres produits et ventes partagées</h3><table><tbody>'+
+    '<tr><td>Prévoyance (sur 12 mois de cotisations)</td><td class="r"><input data-rate="prev_std" inputmode="decimal" value="'+esc(FN.format(S.R.prev_std))+'" aria-label="Prévoyance"> %</td></tr>'+
+    '<tr><td>Prévoyance paramédicale</td><td class="r"><input data-rate="prev_para" inputmode="decimal" value="'+esc(FN.format(S.R.prev_para))+'" aria-label="Prévoyance paramédicale"> %</td></tr>'+
+    '<tr><td>Frais de bureau mensuels</td><td class="r"><input data-rate="frais" inputmode="decimal" value="'+esc(FN.format(S.R.frais))+'" aria-label="Frais de bureau mensuels"> €</td></tr>'+
+    '<tr><td>Arbitrage UCS (sur montant arbitré)</td><td class="r"><input data-rate="arb" inputmode="decimal" value="'+esc(FN.format(S.R.arb))+'" aria-label="Arbitrage UCS"> %</td></tr>'+
+    '<tr><td>Vente partagée : ma part par défaut</td><td class="r"><input data-rate="share_def" inputmode="decimal" value="'+esc(FN.format(S.R.share_def))+'" aria-label="Part par défaut en vente partagée"> %</td></tr>'+
+    '<tr><td>Partenariat Capfinances : retenue sur la commission</td><td class="r"><input data-rate="pcap" inputmode="decimal" value="'+esc(FN.format(S.R.pcap))+'" aria-label="Retenue du partenariat Capfinances"> %</td></tr>'+
+    '<tr><td>La récurrence démarre après (mois)</td><td class="r"><input data-rate="delai" inputmode="numeric" value="'+esc(FN.format(S.R.delai))+'" aria-label="Délai de récurrence en mois"></td></tr>'+
+    '</tbody></table></div>';
+  const rates='<div class="card"><h3>Barèmes de commission</h3><p class="hint">Ces taux s\'appliquent aux nouveaux dossiers. Un dossier déjà enregistré garde sa commission, même si vous changez un taux ici.</p><div class="rates">'+cu+vr+ot+'</div><p style="margin:14px 0 0"><button class="btn" data-act="ratesreset">Rétablir les barèmes d\'origine</button></p></div>';
+  const ml=MANDATAIRES.slice().sort((a,b)=>(b.h-a.h)||a.n.localeCompare(b.n,'fr'));
+  const mandCard='<div class="card"><h3>Mandataires avec qui vous partagez des ventes</h3><p class="hint">Ces noms sont proposés quand vous saisissez une vente partagée. Cochez « Habituel » pour les collègues avec qui vous travaillez souvent : ils apparaissent en premier.</p>'+
+    (ml.length?'<div class="mands">'+ml.map(m=>'<div class="mrow"><span class="nm">'+esc(m.n)+'</span><label class="ck"><input type="checkbox" data-mandh="'+esc(m.n)+'"'+(m.h?' checked':'')+'> Habituel</label><button class="btn sm danger" data-act="manddel" data-n="'+esc(m.n)+'">Retirer</button></div>').join('')+'</div>':'<p class="hint">Aucun mandataire pour l\'instant.</p>')+
+    '<div class="madd"><input id="mandNew" placeholder="Prénom Nom du mandataire" aria-label="Nom du mandataire à ajouter" autocomplete="off"><button class="btn" data-act="mandadd">+ Ajouter</button></div></div>';
+  return objCard+mandCard+rates;
+}
+function mandAdd(){
+  const i=$('#mandNew');if(!i)return;
+  const v=i.value.replace(/\s+/g,' ').trim();
+  if(!v){i.focus();return}
+  if(MANDATAIRES.some(m=>norm(m.n)===norm(v))){toast(v+' est déjà dans la liste');return}
+  S.cfg.mands=MANDATAIRES.concat([{n:v,h:1}]);MANDATAIRES=S.cfg.mands;persistCfg();render();
+  toast(v+' ajouté');const n=$('#mandNew');if(n)n.focus();
+}
+
+/* ============================ Formulaire dossier ============================ */
+/* Mandataires : liste fixe + noms déjà utilisés dans les dossiers */
+function mandKnown(){
+  const m=new Map();
+  for(const d of S.dossiers)for(const nm of [d.mand,d.mand2])if(nm&&!MANDATAIRES.some(x=>norm(x.n)===norm(nm))&&!m.has(norm(nm)))m.set(norm(nm),nm);
+  return [...m.values()].sort((a,b)=>a.localeCompare(b,'fr'));
+}
+function mandMatch(nm){
+  const k=MANDATAIRES.find(m=>norm(m.n)===norm(nm));if(k)return k.n;
+  return mandKnown().find(x=>norm(x)===norm(nm))||null;
+}
+function mandSelect(bind,id,val){
+  const mo=n=>'<option value="'+esc(n)+'"'+(val===n?' selected':'')+'>'+esc(n)+'</option>';
+  const other=mandKnown();
+  return '<select data-bind="'+bind+'" id="'+id+'"><option value="">Choisir…</option>'+(MANDATAIRES.some(m=>m.h)?'<optgroup label="Habituels">'+MANDATAIRES.filter(m=>m.h).map(m=>mo(m.n)).join('')+'</optgroup>':'')+(MANDATAIRES.some(m=>!m.h)?'<optgroup label="Autres mandataires">'+MANDATAIRES.filter(m=>!m.h).map(m=>mo(m.n)).join('')+'</optgroup>':'')+(other.length?'<optgroup label="Déjà utilisés">'+other.map(mo).join('')+'</optgroup>':'')+'<option value="__autre__"'+(val==='__autre__'?' selected':'')+'>Autre (saisir un nom)…</option></select>';
+}
+function newForm(){
+  const y=ymY(S.sel),m=ymM(S.sel);
+  return {id:null,mm:m,my:y,nom:'',prenom:'',type:S.lastType,montant:'',part:'100',age:'',para:false,fe:false,fepct:'',senior:false,comm:'',over:'',arretM:'',arretY:'',note:'',shared:false,mand:'',mandAutre:'',sh:'',pcap:false,three:false,mand2:'',mand2Autre:'',sh2:'',paye:!!TYPES[S.lastType].manual,prevu:false,sign:false};
+}
+function formFrom(d){
+  const f=newForm();
+  Object.assign(f,{id:d.id,mm:ymM(d.mois),my:ymY(d.mois),nom:d.nom||'',prenom:d.prenom||'',type:d.type,
+    montant:d.montant!=null?String(d.montant).replace('.',','):'',fe:d.partUC!=null&&d.partUC<100,fepct:d.partUC!=null&&d.partUC<100?String(r2(100-d.partUC)).replace('.',','):'',
+    age:d.age!=null?String(d.age):'',senior:d.age!=null&&d.age>=60,para:!!d.para,
+    comm:TYPES[d.type].manual?String(Math.abs(d.brut!=null?d.brut:d.commission)).replace('.',','):'',over:d.ajust?String(d.brut!=null?d.brut:d.commission).replace('.',','):'',
+    arretM:d.arret?ymM(d.arret):'',arretY:d.arret?ymY(d.arret):'',note:d.note||'',
+    shared:!!d.mand,sh:d.sh!=null?String(d.sh).replace('.',','):'',pcap:!!d.pcap,
+    three:!!d.mand2,sh2:d.sh2!=null?String(d.sh2).replace('.',','):'',paye:d.paye!==false,prevu:!!d.prevu});
+  if(d.mand){const k=mandMatch(d.mand);if(k)f.mand=k;else{f.mand='__autre__';f.mandAutre=d.mand}}
+  if(d.mand2){const k=mandMatch(d.mand2);if(k)f.mand2=k;else{f.mand2='__autre__';f.mand2Autre=d.mand2}}
+  return f;
+}
+function formHTML(){
+  const F=S.F,T=TYPES[F.type],edit=!!F.id&&!F.sign;
+  const fld=(label,bind,val,extra)=>'<label>'+label+'<input data-bind="'+bind+'" value="'+esc(val)+'" '+(extra||'')+'></label>';
+  let dyn='';
+  if(T.montant)dyn+=fld(esc(T.montant),'montant',F.montant,'inputmode="decimal" id="fMontant"');
+  const fx=formFactor(F),net=fx.f!==1;
+  if(T.manual)dyn+=fld(esc(T.manual)+(F.prevu?' (facultatif)':'')+(net?', avant partage':''),'comm',F.comm,'inputmode="decimal" id="fComm"');
+  if(T.part)dyn+='<label class="ck dim"><input type="checkbox" data-bind="fe" '+(F.fe?'checked':'')+'> Une partie en fonds euro</label>'+(F.fe?fld('Part en fonds euro (%)','fepct',F.fepct,'inputmode="decimal" id="fFe"'):'');
+  if(T.age)dyn+='<label class="ck"><input type="checkbox" data-bind="senior" '+(F.senior?'checked':'')+'> Client de 60 ans ou plus</label>'+(F.senior?fld('Âge du client','age',F.age,'inputmode="numeric" id="fAge"'):'');
+  if(F.type==='prev')dyn+='<label class="ck"><input type="checkbox" data-bind="para" '+(F.para?'checked':'')+'> Prévoyance paramédicale (infirmier, kiné)</label>';
+  let sub='<label class="ck"><input type="checkbox" data-bind="shared" '+(F.shared?'checked':'')+'> Vente partagée avec un autre mandataire</label>';
+  if(F.shared){
+    sub+='<div class="grid2"><label>Mandataire'+mandSelect('mand','fMand',F.mand)+'</label>'+fld('Ma part (%)','sh',F.sh,'inputmode="decimal" id="fSh"')+(F.mand==='__autre__'?fld('Nom du mandataire','mandAutre',F.mandAutre,'autocomplete="off" id="fMandAutre"'):'')+'</div>';
+    sub+='<label class="ck dim"><input type="checkbox" data-bind="three" '+(F.three?'checked':'')+'> Ajouter un 2ᵉ mandataire (vente à trois)</label>';
+    if(F.three)sub+='<div class="grid2"><label>2ᵉ mandataire'+mandSelect('mand2','fMand2',F.mand2)+'</label>'+fld('Part du 2ᵉ mandataire (%)','sh2',F.sh2,'inputmode="decimal" id="fSh2"')+(F.mand2==='__autre__'?fld('Nom du 2ᵉ mandataire','mand2Autre',F.mand2Autre,'autocomplete="off" id="fMand2Autre"'):'')+'</div>';
+  }
+  sub+='<label class="ck dim"><input type="checkbox" data-bind="pcap" '+(F.pcap?'checked':'')+'> Partenariat '+esc(FN.format(S.R.pcap))+'% Capfinances</label>';
+  if(!F.prevu)sub+='<label class="ck"><input type="checkbox" data-bind="paye" '+(F.paye?'checked':'')+'> Signature commissionnée (cochez-la une fois la commission versée : elle compte alors dans vos totaux)</label>';
+  const typeOpts=Object.entries(TYPES).filter(([k,t])=>!F.prevu||t.montant||k==='emp'||k==='cred').map(([k,t])=>'<option value="'+k+'"'+(F.type===k?' selected':'')+'>'+esc(t.label)+'</option>').join('');
+  const opt='<details'+((F.over||F.arretM||F.note||F.prevu)?' open':'')+'><summary>Options</summary><div class="grid2">'+
+    (T.manual?'':fld('Commission réelle, si différente du calcul (€)'+(net?', avant partage':''),'over',F.over,'inputmode="decimal"'))+
+    (T.rec?'<label>Arrêt de la récurrence à partir de<div class="pair">'+monthSel('data-bind="arretM"',+F.arretM||0,true)+yearSel('data-bind="arretY"',+F.arretY||0,true)+'</div></label>':'')+
+    '</div><label>'+(F.prevu?'Rappel (ex. rachat en cours, contrat à signer dès réception des fonds)':'Note')+'<input data-bind="note" value="'+esc(F.note)+'"></label></details>';
+  return '<form id="dform" class="dlg" novalidate><h2>'+(F.sign?'Valider la signature':F.prevu?(edit?'Modifier le contrat à prévoir':'Contrat à prévoir'):edit?'Modifier le dossier':'Nouveau dossier')+'</h2>'+
+    '<div class="grid2"><label>'+(F.prevu?'Mois prévu pour la signature':'Mois de la commission')+'<div class="pair">'+monthSel('data-bind="mm"',+F.mm)+yearSel('data-bind="my"',+F.my)+'</div></label>'+
+    '<label>Type de dossier<select data-bind="type" id="fType">'+typeOpts+'</select></label>'+
+    fld('Nom','nom',F.nom,'autocomplete="off" id="fNom"')+fld('Prénom','prenom',F.prenom,'autocomplete="off"')+'</div>'+
+    '<div class="grid2">'+dyn+'</div>'+sub+opt+
+    '<div class="preview" id="prev"></div><p class="err" id="ferr" role="alert"></p>'+
+    '<div class="btns"><button type="button" class="btn" data-act="close">Annuler</button>'+(edit||F.sign?'':'<button type="button" class="btn" data-act="saveagain">Enregistrer et ajouter un autre</button>')+'<button type="submit" class="btn primary">'+(F.sign?'Valider la signature':'Enregistrer')+'</button></div></form>';
+}
+function draftD(){
+  const F=S.F;
+  return {type:F.type,montant:parseNum(F.montant),partUC:F.fe?100-(parseNum(F.fepct)||0):100,age:F.senior?(parseNum(F.age)==null?NaN:parseNum(F.age)):null,para:!!F.para,mois:ym(+F.my,+F.mm)};
+}
+function formFactor(F){
+  const v=F.shared?parseNum(F.sh):null;
+  const ok=!F.shared||(v!=null&&v>0&&v<=100);
+  const sh=F.shared&&ok?v:null;
+  const v2=F.shared&&F.three?parseNum(F.sh2):null;
+  const ok2=!F.shared||!F.three||(ok&&v2!=null&&v2>0&&v+v2<100);
+  return {ok,ok2,sh,sh2:ok2&&F.three?v2:null,pcap:!!F.pcap,f:factorOf(sh,!!F.pcap)};
+}
+function updatePreview(){
+  const el=$('#prev');if(!el)return;
+  const F=S.F,T=TYPES[F.type],d=draftD(),c=calc(d,S.R),fx=formFactor(F),l=[];
+  let base=null,over=null;
+  if(!T.manual){
+    over=parseNum(F.over);
+    if(c.com==null)l.push('<span class="muted">Renseignez l\'âge du client (60 ans ou plus) pour calculer la commission.</span>');
+    else if(!(d.montant>0))l.push('<span class="muted">Saisissez le montant pour voir la commission.</span>');
+    else base=over!=null?over:c.com;
+  }else{
+    const v=parseNum(F.comm);
+    if(v==null)l.push('<span class="muted">Saisissez la commission perçue.</span>');
+    else base=F.type==='rep'?-Math.abs(v):v;
+  }
+  if(base!=null){
+    if(fx.f===1){
+      if(T.manual)l.push(F.type==='rep'?'Reprise enregistrée : <b>−'+eur(Math.abs(base))+'</b>':'Commission enregistrée : <b>'+eur(base)+'</b>');
+      else l.push(over!=null?'Commission retenue : <b>'+eur(over)+'</b> <span class="muted">(calcul : '+eur(c.com)+')</span>':'Commission calculée : <b>'+eur(c.com)+'</b>');
+    }else{
+      l.push((F.type==='rep'?'Reprise totale : ':'Commission totale : ')+eur(base)+(over!=null?' <span class="muted">(ajustée, calcul : '+eur(c.com)+')</span>':'')+'<br>'+(F.type==='rep'?'Reprise retenue pour vous : ':'Retenue pour vous : ')+'<b>'+eur(r2(base*fx.f))+'</b> <span class="muted">('+esc(factorTxt(fx.sh,fx.pcap))+')</span>');
+    }
+  }
+  if(F.shared&&!fx.ok)l.push('<span class="muted">Indiquez votre part, entre 1 et 100 %.</span>');
+  else if(F.shared&&F.three&&!fx.ok2)l.push('<span class="muted">Indiquez la part du 2ᵉ mandataire : votre part + la sienne doivent rester sous 100 %.</span>');
+  else if(fx.sh!=null&&fx.sh2!=null)l.push('<span class="muted">Parts : vous '+FN.format(fx.sh)+' %, 2ᵉ mandataire '+FN.format(fx.sh2)+' %, 1er mandataire '+FN.format(r2(100-fx.sh-fx.sh2))+' %</span>');
+  else if(fx.sh!=null&&fx.sh<100)l.push('<span class="muted">Part du mandataire : '+FN.format(r2(100-fx.sh))+' %</span>');
+  if(T.rec){
+    if(c.rec>0)l.push('Récurrence : <b>'+eur(r2(c.rec*fx.f))+'</b> par mois à partir de '+esc(mLong(addM(d.mois,S.R.delai)))+(fx.f!==1?' <span class="muted">(votre part)</span>':''));
+  }
+  el.innerHTML=l.map(x=>'<div>'+(F.prevu?x.replace('Commission calculée','Commission estimée'):x)+'</div>').join('');
+}
+function openModal(html){const m=$('#modal');m.innerHTML=html;m.hidden=false}
+function closeModal(){const m=$('#modal');m.hidden=true;m.innerHTML='';S.F=null;S.imp=null}
+function openForm(d,o){
+  o=o||{};
+  S.F=d?formFrom(d):newForm();
+  if(o.prevu){S.F.prevu=true;S.F.paye=false;if(!d){S.F.mm=ymM(addM(todayYM(),1));S.F.my=ymY(addM(todayYM(),1))}if(!(TYPES[S.F.type].montant||S.F.type==='emp'||S.F.type==='cred'))S.F.type='cu_av'}
+  if(o.sign){S.F.prevu=false;S.F.sign=true;S.F.paye=false;S.F.mm=ymM(todayYM());S.F.my=ymY(todayYM())}
+  openModal(formHTML());updatePreview();
+  const n=$('#fNom');if(n&&!d)n.focus();
+}
+function saveForm(again){
+  const F=S.F,T=TYPES[F.type],err=$('#ferr');
+  const fail=m=>{err.textContent=m;return false};
+  if(!F.nom.trim()&&F.type!=='autre'&&F.type!=='recm')return fail('Saisissez le nom du client.');
+  const d={id:F.id||genId(),mois:ym(+F.my,+F.mm),nom:F.nom.trim()||F.note.trim()||(F.type==='recm'?'Récurrence':'Commission à part'),prenom:F.prenom.trim(),type:F.type};
+  if(F.prevu)d.prevu=true;
+  if(T.montant){const v=parseNum(F.montant);if(!(v>0)){if(!F.prevu)return fail('Saisissez un montant supérieur à 0.')}else d.montant=v}
+  if(T.part){if(F.fe){const f=parseNum(F.fepct);if(f==null||f<0||f>100)return fail('La part en fonds euro doit être comprise entre 0 et 100 %.');d.partUC=r2(100-f)}else d.partUC=100}
+  if(T.age&&F.senior){const a=parseNum(F.age);if(!(a>=60&&a<=110))return fail('Saisissez l\'âge du client (entre 60 et 110 ans).');d.age=Math.floor(a)}
+  if(F.type==='prev')d.para=!!F.para;
+  let sh=null;
+  if(F.shared){
+    const nm=F.mand==='__autre__'?F.mandAutre.trim():F.mand;
+    if(!nm)return fail('Choisissez le mandataire avec qui la vente est partagée.');
+    const v=parseNum(F.sh);if(!(v>0&&v<=100))return fail('Votre part doit être comprise entre 1 et 100 %.');
+    sh=v;d.mand=nm;d.sh=v;
+    if(F.three){
+      const n2=F.mand2==='__autre__'?F.mand2Autre.trim():F.mand2;
+      if(!n2)return fail('Choisissez le 2ᵉ mandataire, ou décochez « Ajouter un 2ᵉ mandataire ».');
+      const v2=parseNum(F.sh2);if(!(v2>0&&v+v2<100))return fail('Votre part et celle du 2ᵉ mandataire doivent rester sous 100 % au total.');
+      d.mand2=n2;d.sh2=v2;
+    }
+  }
+  if(!F.prevu&&!F.paye)d.paye=false;
+  if(F.pcap)d.pcap=true;
+  const f=factorOf(sh,!!F.pcap);
+  const c=calc(d,S.R);
+  let base;
+  if(T.manual){
+    const v=parseNum(F.comm);if(v==null&&!F.prevu)return fail('Saisissez le montant en euros.');
+    base=v==null?0:F.type==='rep'?-Math.abs(v):v;
+  }else{
+    const o=parseNum(F.over);
+    if(o!=null){base=o;d.ajust=true}else base=c.com;
+  }
+  d.commission=r2(base*f);
+  if(f!==1)d.brut=base;
+  if(c.rec>0)d.rec=r2(c.rec*f);
+  if(!F.prevu&&F.id&&!F.sign){const old=S.dossiers.find(x=>x.id===F.id);if(old){if(old.adj)d.adj=old.adj;if(d.paye!==false){if(old.dcom)d.dcom=old.dcom;else if(old.paye===false)d.dcom=todayYM()}}}
+  if(T.rec&&F.arretM&&F.arretY)d.arret=ym(+F.arretY,+F.arretM);
+  else if(T.rec&&(F.arretM||F.arretY))return fail('Indiquez le mois et l\'année de l\'arrêt, ou laissez les deux vides.');
+  if(F.note.trim())d.note=F.note.trim();
+  const touched=new Set([d.mois]);
+  const i=S.dossiers.findIndex(x=>x.id===d.id);
+  if(i>=0){touched.add(S.dossiers[i].mois);S.dossiers[i]=d}else S.dossiers.push(d);
+  S.lastType=F.type;
+  touched.forEach(persistMonth);
+  if(again){
+    S.F=Object.assign(newForm(),{mm:F.mm,my:F.my,type:F.type,prevu:F.prevu,paye:F.prevu?false:!!TYPES[F.type].manual});
+    $('#modal').innerHTML=formHTML();updatePreview();
+    toast('Dossier enregistré : '+d.nom+' ('+eur(d.commission)+')');
+    const n=$('#fNom');if(n)n.focus();
+  }else closeModal();
+  render();
+  return true;
+}
+function askConfirm(msg,yes,label){
+  openModal('<div class="dlg" role="alertdialog"><h2>Confirmation</h2><p style="margin:0">'+msg+'</p><div class="btns"><button class="btn" data-act="close">Annuler</button><button class="btn primary" id="cYes">'+esc(label||'Confirmer')+'</button></div></div>');
+  $('#cYes').addEventListener('click',()=>{closeModal();yes()});
+  $('#cYes').focus();
+}
+
+/* ============================ Export Excel ============================ */
+const HEAD=['Mois','Nom','Prénom','Type','Montant (€)','Part UC (%)','Âge','Paramédical','Commission (€)','Récurrence mensuelle (€)','Arrêt récurrence à partir de','Ajustements de versement','Vente partagée','Mandataire','Ma part (%)','Mandataire 2','Part mandataire 2 (%)','Partenariat Capfinances','Commissionnée','Commissionnée en','À prévoir','Note','Identifiant'];
+function dossierRows(){
+  return S.dossiers.slice().sort((a,b)=>a.mois<b.mois?-1:a.mois>b.mois?1:(a.nom+a.prenom).localeCompare(b.nom+b.prenom,'fr'))
+    .map(d=>[d.mois,d.nom,d.prenom||'',TYPES[d.type].label,d.montant!=null?d.montant:null,TYPES[d.type].part?(d.partUC==null?100:d.partUC):null,d.age!=null?d.age:null,d.para?'Oui':null,d.commission,TYPES[d.type].rec&&d.rec?d.rec:0,d.arret||null,(d.adj&&d.adj.length)?d.adj.map(a=>a.from+':'+a.m).join('; '):null,d.mand?'Oui':null,d.mand||null,d.sh!=null?d.sh:null,d.mand2||null,d.sh2!=null?d.sh2:null,d.pcap?'Oui':null,d.prevu?null:(d.paye===false?'Non':'Oui'),d.dcom||null,d.prevu?'Oui':null,d.note||null,d.id]);
+}
+function summaryRange(){
+  if(!S.dossiers.length)return [];
+  let a=S.dossiers[0].mois,b=S.dossiers[0].mois;
+  S.dossiers.forEach(d=>{if(d.mois<a)a=d.mois;if(d.mois>b)b=d.mois});
+  const cur=todayYM();if(cur>b)b=cur;
+  const l=[];for(let m=a;m<=b;m=addM(m,1))l.push(m);return l;
+}
+function buildWorkbook(){
+  const X=XLSX,wb=X.utils.book_new();
+  const EU='#,##0.00 "€"';
+  // Dossiers
+  const ws1=X.utils.aoa_to_sheet([HEAD].concat(dossierRows()));
+  const n1=dossierRows().length;
+  ['Montant (€)','Commission (€)','Récurrence mensuelle (€)'].map(h=>HEAD.indexOf(h)).forEach(c=>{for(let r=1;r<=n1;r++){const a=ws1[X.utils.encode_cell({r,c})];if(a&&a.t==='n')a.z=EU}});
+  ws1['!cols']=[10,18,16,24,14,12,7,12,15,18,20,24,12,22,12,22,14,16,14,16,10,30,14].map(w=>({wch:w}));
+  ws1['!autofilter']={ref:'A1:'+X.utils.encode_cell({r:n1,c:HEAD.length-1})};
+  X.utils.book_append_sheet(wb,ws1,'Dossiers');
+  // Synthèse
+  const H2=['Mois'].concat(CATS.map(c=>c[1]),['Total commissions','Frais de bureau','Net après frais','Objectif','Écart','Nombre de ventes (hors arbitrages, au prorata de ma part)','Signatures en attente de commission (€)']);
+  const ms=summaryRange().map(monthSummary);
+  const nC=CATS.length,L=i=>X.utils.encode_col(i),aoa=[H2];
+  ms.forEach((x,i)=>{const r=i+2;aoa.push([x.month].concat(CATS.map(c=>x[c[0]]),[{t:'n',v:x.total,f:'SUM(B'+r+':'+L(nC)+r+')'},x.frais,{t:'n',v:x.net,f:L(nC+1)+r+'-'+L(nC+2)+r},x.obj,{t:'n',v:x.ecart,f:L(nC+1)+r+'-'+L(nC+4)+r},x.ventes,x.pend]))});
+  if(ms.length){
+    const last=ms.length+1,tr=ms.length+2;
+    const sumf=(c,v)=>({t:'n',v:r2(v),f:'SUM('+L(c)+'2:'+L(c)+last+')'});
+    aoa.push(['Total'].concat(CATS.map((c,i)=>sumf(i+1,ms.reduce((a,x)=>a+x[c[0]],0))),[sumf(nC+1,ms.reduce((a,x)=>a+x.total,0)),sumf(nC+2,ms.reduce((a,x)=>a+x.frais,0)),{t:'n',v:r2(ms.reduce((a,x)=>a+x.net,0)),f:L(nC+1)+tr+'-'+L(nC+2)+tr},sumf(nC+4,ms.reduce((a,x)=>a+x.obj,0)),{t:'n',v:r2(ms.reduce((a,x)=>a+x.ecart,0)),f:L(nC+1)+tr+'-'+L(nC+4)+tr},sumf(nC+6,ms.reduce((a,x)=>a+x.ventes,0)),sumf(nC+7,ms.reduce((a,x)=>a+x.pend,0))]));
+  }
+  const ws2=X.utils.aoa_to_sheet(aoa);
+  for(let r=1;r<aoa.length;r++)for(let c=1;c<=nC+7;c++){if(c===nC+6)continue;const a=ws2[X.utils.encode_cell({r,c})];if(a)a.z=EU}
+  ws2['!cols']=[10].concat(CATS.map(()=>14),[18,14,16,12,12,20,20]).map(w=>({wch:w}));
+  X.utils.book_append_sheet(wb,ws2,'Synthèse mensuelle');
+  // Objectifs
+  const ws3=X.utils.aoa_to_sheet([['À partir de (mois)','Objectif mensuel (€)']].concat(objectifs().map(o=>[o.from,o.amount])));
+  for(let r=1;r<=objectifs().length;r++){const a=ws3[X.utils.encode_cell({r,c:1})];if(a)a.z=EU}
+  ws3['!cols']=[20,20].map(w=>({wch:w}));
+  X.utils.book_append_sheet(wb,ws3,'Objectifs');
+  return wb;
+}
+function tsv(){
+  const f=v=>v==null?'':typeof v==='number'?String(v).replace('.',','):String(v).replace(/[\t\r\n]+/g,' ');
+  return [HEAD].concat(dossierRows()).map(r=>r.map(f).join('\t')).join('\n');
+}
+async function exportExcel(){
+  const stamp=new Date().toISOString().slice(0,10);
+  let dl=null;
+  try{if(typeof claude!=='undefined'&&claude&&claude.use)dl=await claude.use('downloads')}catch(e){}
+  if(typeof XLSX!=='undefined'&&dl){
+    try{
+      const buf=XLSX.write(buildWorkbook(),{bookType:'xlsx',type:'array'});
+      await dl.save({filename:'Suivi CA Romain Corbard '+stamp+'.xlsx',data:buf});
+      toast('Fichier Excel prêt : '+S.dossiers.length+' dossier'+(S.dossiers.length>1?'s':'')+' exporté'+(S.dossiers.length>1?'s':''));return;
+    }catch(e){if(e&&e.code==='declined')return}
+  }
+  openModal('<div class="dlg"><h2>Copier vers Excel</h2><p class="hint" style="margin:0">Le téléchargement du fichier n\'est pas disponible ici. Copiez le tableau ci-dessous, puis collez-le dans Excel (cellule A1).</p><textarea class="paste" id="tsv" readonly></textarea><div class="btns"><button class="btn" data-act="close">Fermer</button><button class="btn primary" data-act="copytsv">Copier le tableau</button></div></div>');
+  $('#tsv').value=tsv();
+}
+
+/* ============================ Import Excel ============================ */
+function fieldOf(h){
+  h=normH(h);if(!h)return null;
+  if(h.startsWith('mois')||h==='periode'||h==='date'||h.startsWith('apartir'))return 'mois';
+  if(h==='nom'||h==='nomclient')return 'nom';
+  if(h==='prenom')return 'prenom';
+  if(h==='type'||h==='produit')return 'type';
+  if(h.startsWith('montant')||h.startsWith('objectif'))return 'montant';
+  if(h.startsWith('partuc')||h.startsWith('repartition'))return 'part';
+  if(h==='age')return 'age';
+  if(h.startsWith('paramedical'))return 'para';
+  if(h.startsWith('mensualite'))return 'mensualite';
+  if(h.startsWith('recurrence'))return 'rec';
+  if(h.startsWith('arret'))return 'arret';
+  if(h==='ventepartagee')return 'shared';
+  if(h==='mandataire')return 'mand';
+  if(h==='mapart'||h==='mapartpct')return 'sh';
+  if(h.startsWith('partenariat'))return 'pcap';
+  if(h.startsWith('commissionneeen'))return 'dcom';
+  if(h==='commissionnee')return 'paye';
+  if(h.startsWith('ajustement'))return 'adj';
+  if(h==='mandataire2')return 'mand2';
+  if(h==='partmandataire2')return 'sh2';
+  if(h==='aprevoir')return 'prevu';
+  if(h.startsWith('commission'))return 'commission';
+  if(h.startsWith('note')||h.startsWith('commentaire'))return 'note';
+  if(h==='identifiant'||h==='id')return 'id';
+  return null;
+}
+const TYPE_MAP={};
+Object.entries(TYPES).forEach(([k,t])=>{TYPE_MAP[normH(t.label)]=k;TYPE_MAP[normH(k)]=k});
+Object.assign(TYPE_MAP,{autres:'autre',bonus:'autre',emprunteur:'emp',arbitrage:'arb',reprise:'rep',reprises:'rep',credit:'cred',vregav:'vreg_av',cuassurancevie:'cu_av'});
+function parseMois(v){
+  if(v==null||v==='')return null;
+  if(v instanceof Date&&!isNaN(v))return ym(v.getFullYear(),v.getMonth()+1);
+  if(typeof v==='number'){
+    if(v>20000&&v<80000){const d=new Date(Math.round((v-25569)*86400000));return ym(d.getUTCFullYear(),d.getUTCMonth()+1)}
+    return null;
+  }
+  const s=String(v).trim();let m;
+  if((m=s.match(/^(\d{4})[-\/.](\d{1,2})(?:[-\/.]\d{1,2})?$/)))return +m[2]>=1&&+m[2]<=12?ym(+m[1],+m[2]):null;
+  if((m=s.match(/^(\d{1,2})[-\/.](\d{4})$/)))return +m[1]>=1&&+m[1]<=12?ym(+m[2],+m[1]):null;
+  if((m=s.match(/^(\d{1,2})[-\/.](\d{1,2})[-\/.](\d{4})$/)))return +m[2]>=1&&+m[2]<=12?ym(+m[3],+m[2]):null;
+  const n=norm(s);
+  m=n.match(/^([a-z]+)\.?\s+(\d{4})$/);
+  if(m){const i=MOIS_LONG.findIndex(x=>norm(x).startsWith(m[1].slice(0,4))||norm(x)===m[1]);if(i>=0)return ym(+m[2],i+1)}
+  return null;
+}
+function tableToObjects(aoa){
+  let hi=-1,map=[];
+  for(let i=0;i<Math.min(aoa.length,6);i++){
+    const mp=(aoa[i]||[]).map(fieldOf);
+    if(mp.filter(Boolean).length>=2){hi=i;map=mp;break}
+  }
+  if(hi<0)return null;
+  const rows=[];
+  for(let i=hi+1;i<aoa.length;i++){
+    const r=aoa[i]||[];if(!r.some(c=>c!=null&&String(c).trim()!==''))continue;
+    const o={_line:i+1};map.forEach((f,c)=>{if(f&&!(f in o))o[f]=r[c]});rows.push(o);
+  }
+  return rows;
+}
+function rowToDossier(r){
+  const yes=v=>/^(1|o|oui|x|true|vrai|y)/i.test(String(v==null?'':v).trim());
+  const mois=parseMois(r.mois);if(!mois)return {err:'mois illisible'};
+  const tk=TYPE_MAP[normH(r.type)];if(!tk)return {err:'type inconnu ("'+String(r.type==null?'':r.type).slice(0,30)+'")'};
+  const T=TYPES[tk],prevu=yes(r.prevu);
+  const nom=String(r.nom==null?'':r.nom).trim(),prenom=String(r.prenom==null?'':r.prenom).trim();
+  if(!nom&&!prenom&&tk!=='autre'&&tk!=='recm')return {err:'nom du client manquant'};
+  const rid=String(r.id==null?'':r.id).trim();
+  const d={id:/^[A-Za-z0-9_-]{4,40}$/.test(rid)?rid:genId(),mois,nom:nom||prenom||String(r.note||'').trim()||(tk==='recm'?'Récurrence':'Commission à part'),prenom:nom?prenom:'',type:tk};
+  if(prevu)d.prevu=true;
+  const montant=parseNum(r.montant);
+  if(T.montant){if(!(montant>0)){if(!prevu)return {err:'montant manquant'}}else d.montant=montant}
+  if(T.part){const p=parseNum(r.part);d.partUC=p==null?100:Math.min(100,Math.max(0,p))}
+  if(T.age){const a=parseNum(r.age);if(a!=null&&a>=60)d.age=Math.floor(a)}
+  if(tk==='prev')d.para=yes(r.para);
+  const mandName=String(r.mand==null?'':r.mand).trim();
+  let sh=null;
+  if(mandName||yes(r.shared)){
+    if(!mandName)return {err:'vente partagée sans nom de mandataire'};
+    const v=parseNum(r.sh);
+    if(v!=null&&!(v>0&&v<=100))return {err:'part (%) non valide'};
+    sh=v!=null?v:S.R.share_def;d.mand=mandMatch(mandName)||mandName;d.sh=sh;
+    const m2=String(r.mand2==null?'':r.mand2).trim();
+    if(m2){
+      const v2=parseNum(r.sh2);
+      if(!(v2>0&&sh+v2<100))return {err:'parts des mandataires non valides'};
+      d.mand2=mandMatch(m2)||m2;d.sh2=v2;
+    }
+  }
+  if(yes(r.pcap))d.pcap=true;
+  const f=factorOf(sh,!!d.pcap);
+  /* Dans le fichier, « Commission » et « Récurrence » sont toujours les montants retenus pour vous (après partage). */
+  const fileCom=parseNum(r.commission),fileRec=parseNum(r.rec);
+  const c=calc(d,S.R);
+  if(T.manual){
+    if(fileCom==null){if(!prevu)return {err:'commission manquante'};d.commission=0}
+    else d.commission=tk==='rep'?-Math.abs(fileCom):fileCom;
+  }else if(fileCom!=null){
+    d.commission=fileCom;if(c.com!=null&&Math.abs(fileCom-r2(c.com*f))>0.01)d.ajust=true;
+  }else{
+    d.commission=r2((c.com||0)*f);
+  }
+  if(f!==1&&f>0)d.brut=r2(d.commission/f);
+  if(T.rec){const rec=fileRec!=null?fileRec:r2(c.rec*f);if(rec>0)d.rec=rec}
+  const ar=parseMois(r.arret);if(ar&&T.rec)d.arret=ar;
+  if(T.rec&&r.adj!=null){
+    const l=[];String(r.adj).split(/[;\n]/).forEach(x=>{const m=x.trim().match(/^(\d{4}-\d{2})\s*:\s*([\d.,]+)$/);if(m&&isYM(m[1])&&parseNum(m[2])!=null)l.push({from:m[1],m:parseNum(m[2])})});
+    if(l.length)d.adj=l.sort((a,b)=>a.from<b.from?-1:1);
+  }
+  if(!prevu){
+    if(/^(non|n|0|false|faux|no)/i.test(String(r.paye==null?'':r.paye).trim()))d.paye=false;
+    else{const dc=parseMois(r.dcom);if(dc)d.dcom=dc}
+  }
+  const note=String(r.note==null?'':r.note).trim();if(note)d.note=note;
+  return {d};
+}
+const dkey=d=>[d.mois,norm(d.nom),norm(d.prenom||''),d.type,d.montant==null?'':d.montant,d.commission].join('|');
+function analyse(sheets){
+  // sheets: {dossiers:aoa|null, objectifs:aoa|null}
+  const out={rows:[],nw:0,upd:0,dup:0,errors:[],objectifs:null,found:false};
+  if(sheets.dossiers){
+    const rows=tableToObjects(sheets.dossiers);
+    if(rows){
+      out.found=true;
+      const have=new Set(S.dossiers.map(dkey)),byId=new Set(S.dossiers.map(d=>d.id));
+      rows.forEach(r=>{
+        const x=rowToDossier(r);
+        if(x.err){out.errors.push('Ligne '+r._line+' : '+x.err);return}
+        const d=x.d;
+        if(r.id!=null&&byId.has(d.id)){d._st='upd';out.upd++}
+        else if(have.has(dkey(d))){d._st='dup';out.dup++}
+        else{d._st='new';out.nw++}
+        out.rows.push(d);
+      });
+    }
+  }
+  if(sheets.objectifs){
+    const rows=tableToObjects(sheets.objectifs);
+    if(rows){
+      const l=[];rows.forEach(r=>{const m=parseMois(r.mois),a=parseNum(r.montant);if(m&&a!=null)l.push({from:m,amount:a})});
+      if(l.length)out.objectifs=l;
+    }
+  }
+  return out;
+}
+function impHTML(){
+  const I=S.imp;
+  let prev='';
+  if(I&&I.res){
+    const r=I.res;
+    if(!r.found&&!r.objectifs)prev='<p class="err">Aucune colonne reconnue. Le fichier doit contenir au minimum les colonnes Mois, Nom, Type et Montant (ou Commission). Exportez d\'abord un fichier depuis l\'application pour voir le modèle.</p>';
+    else prev='<div class="preview"><span><b>'+r.rows.length+'</b> dossier'+(r.rows.length>1?'s':'')+' lu'+(r.rows.length>1?'s':'')+' ('+r.nw+' nouveau'+(r.nw>1?'x':'')+', '+r.upd+' à mettre à jour, '+r.dup+' déjà présent'+(r.dup>1?'s':'')+')'+(r.objectifs?' · '+r.objectifs.length+' ligne'+(r.objectifs.length>1?'s':'')+' d\'objectif':'')+(r.errors.length?' · <b>'+r.errors.length+'</b> ligne'+(r.errors.length>1?'s':'')+' ignorée'+(r.errors.length>1?'s':''):'')+'</span>'+(r.errors.length?'<ul>'+r.errors.slice(0,8).map(e=>'<li>'+esc(e)+'</li>').join('')+(r.errors.length>8?'<li>… et '+(r.errors.length-8)+' autres</li>':'')+'</ul>':'')+'</div>'+
+      '<div class="radio"><label><input type="radio" name="imode" value="merge" '+(I.mode!=='replace'?'checked':'')+' data-act="imode"> <span><b>Fusionner</b> avec les données existantes : les nouveaux dossiers sont ajoutés, ceux dont l\'identifiant existe sont mis à jour, les doublons sont ignorés</span></label><label><input type="radio" name="imode" value="replace" '+(I.mode==='replace'?'checked':'')+' data-act="imode"> <span><b>Remplacer</b> toutes les données actuelles par celles du fichier</span></label></div>';
+  }
+  return '<div class="dlg imp"><h2>Importer depuis Excel</h2><p class="hint" style="margin:0">Utilisez un fichier exporté par cette application (feuilles « Dossiers » et « Objectifs »), modifié ou complété dans Excel. Vous pouvez aussi coller des lignes copiées depuis Excel.</p>'+
+    '<label class="fld">Fichier Excel (.xlsx) ou CSV<input type="file" id="iFile" accept=".xlsx,.xls,.csv"></label>'+
+    '<details><summary>Ou coller depuis Excel</summary><textarea class="paste" id="iPaste" placeholder="Collez ici les lignes copiées dans Excel, en-têtes de colonnes comprises"></textarea><p style="margin:8px 0 0"><button class="btn sm" data-act="ipaste">Analyser le texte collé</button></p></details>'+
+    prev+'<div class="btns"><button class="btn" data-act="close">Fermer</button><button class="btn primary" data-act="idoit" '+(I&&I.res&&(I.res.rows.length||I.res.objectifs)?'':'disabled')+'>Importer</button></div></div>';
+}
+async function readFile(f){
+  if(typeof XLSX==='undefined'){toast('La lecture des fichiers Excel n\'est pas disponible ici : utilisez « Coller depuis Excel ».');return}
+  try{
+    const wb=XLSX.read(await f.arrayBuffer(),{type:'array'});
+    const find=n=>wb.SheetNames.find(s=>normH(s)===n);
+    const toA=name=>name?XLSX.utils.sheet_to_json(wb.Sheets[name],{header:1,raw:true,defval:null}):null;
+    const dn=find('dossiers')||wb.SheetNames.find(s=>{const a=toA(s);return a&&tableToObjects(a)&&tableToObjects(a).some(r=>r.type!=null)})||wb.SheetNames[0];
+    const res=analyse({dossiers:toA(dn),objectifs:toA(find('objectifs'))});
+    S.imp={res,mode:S.imp&&S.imp.mode||'merge'};
+    $('#modal').innerHTML=impHTML();
+  }catch(e){toast('Fichier illisible : '+(e&&e.message||'format non reconnu'))}
+}
+function analysePaste(txt){
+  const aoa=txt.replace(/\r/g,'').split('\n').filter(l=>l.trim()!=='').map(l=>l.split('\t'));
+  const res=analyse({dossiers:aoa,objectifs:null});
+  S.imp={res,mode:S.imp&&S.imp.mode||'merge'};
+  $('#modal').innerHTML=impHTML();
+}
+async function doImport(){
+  const I=S.imp;if(!I||!I.res)return;
+  const mode=I.mode==='replace'?'replace':'merge';
+  const run=async()=>{
+    const touched=new Set();
+    let n=0;
+    if(mode==='replace'){
+      S.dossiers.forEach(d=>touched.add(d.mois));
+      S.dossiers=I.res.rows.map(d=>{delete d._st;return d});
+      S.dossiers.forEach(d=>touched.add(d.mois));
+      n=S.dossiers.length;
+      if(I.res.objectifs)S.cfg.objectifs=I.res.objectifs;
+    }else{
+      I.res.rows.forEach(d=>{
+        const st=d._st;delete d._st;
+        if(st==='upd'){const i=S.dossiers.findIndex(x=>x.id===d.id);if(i>=0){touched.add(S.dossiers[i].mois);S.dossiers[i]=d;touched.add(d.mois);n++}}
+        else if(st==='new'){S.dossiers.push(d);touched.add(d.mois);n++}
+      });
+      if(I.res.objectifs){const m=new Map(objectifs().map(o=>[o.from,o.amount]));I.res.objectifs.forEach(o=>m.set(o.from,o.amount));S.cfg.objectifs=[...m].map(([from,amount])=>({from,amount}))}
+    }
+    closeModal();render();toast('Import en cours…');
+    await persistMonths(touched);
+    if(I.res.objectifs)await persistCfg();
+    toast('Import terminé : '+n+' dossier'+(n>1?'s':'')+(mode==='replace'?' (données remplacées)':' ajouté'+(n>1?'s':'')+' ou mis à jour'));
+  };
+  if(mode==='replace')askConfirm('Toutes les données actuelles seront <b>remplacées</b> par le contenu du fichier. Cette action ne peut pas être annulée : pensez à exporter vos données avant.',run,'Remplacer les données');
+  else run();
+}
+
+/* ============================ Événements ============================ */
+let toastT=null;
+function toast(msg){const t=$('#toast');t.textContent=msg;t.classList.add('on');clearTimeout(toastT);toastT=setTimeout(()=>t.classList.remove('on'),4200)}
+function act(a,el){
+  switch(a){
+    case 'tab':S.tab=el.dataset.v;render();break;
+    case 'prev':S.sel=addM(S.sel,-1);render();break;
+    case 'next':S.sel=addM(S.sel,1);render();break;
+    case 'today':S.sel=todayYM();render();break;
+    case 'pick':S.sel=el.dataset.m;render();break;
+    case 'new':openForm(null);break;
+    case 'newprevu':openForm(null,{prevu:true});break;
+    case 'sign':{const d=S.dossiers.find(x=>x.id===el.dataset.id);if(d)openForm(d,{sign:true});break}
+    case 'adj':openModal(adjHTML(el.dataset.id));break;
+    case 'adjsave':{
+      const d=S.dossiers.find(x=>x.id===el.dataset.id);if(!d)break;
+      const from=ym(+$('#adjY').value,+$('#adjM').value),v=parseNum($('#adjV').value);
+      if(v==null||v<0){$('#adjErr').textContent='Saisissez le nouveau versement mensuel (0 si les versements sont arrêtés).';break}
+      const nd=Object.assign({},d,{adj:(d.adj||[]).filter(x=>x.from!==from).concat([{from,m:v}]).sort((a,b)=>a.from<b.from?-1:1)});
+      S.dossiers[S.dossiers.indexOf(d)]=nd;
+      persistMonth(d.mois);closeModal();render();toast(v>0?'Versement ajusté à '+eur(v)+' dès '+mLong(from):'Versements arrêtés dès '+mLong(from));break}
+    case 'adjdel':{
+      const d=S.dossiers.find(x=>x.id===el.dataset.id);if(!d||!d.adj)break;
+      const nd=Object.assign({},d,{adj:d.adj.filter((x,k)=>k!==+el.dataset.i)});if(!nd.adj.length)delete nd.adj;
+      S.dossiers[S.dossiers.indexOf(d)]=nd;
+      persistMonth(d.mois);openModal(adjHTML(d.id));render();break}
+    case 'edit':{const d=S.dossiers.find(x=>x.id===el.dataset.id);if(d)openForm(d);break}
+    case 'del':{
+      const d=S.dossiers.find(x=>x.id===el.dataset.id);if(!d)break;
+      askConfirm('Supprimer le dossier de <b>'+esc(d.nom+' '+(d.prenom||''))+'</b> ('+esc(TYPES[d.type].label)+', '+esc(mShort(d.mois))+') ?',()=>{S.dossiers=S.dossiers.filter(x=>x.id!==d.id);persistMonth(d.mois);render();toast('Dossier supprimé')},'Supprimer');break}
+    case 'close':closeModal();break;
+    case 'saveagain':saveForm(true);break;
+    case 'export':exportExcel();break;
+    case 'import':S.imp={res:null,mode:'merge'};openModal(impHTML());break;
+    case 'ipaste':analysePaste($('#iPaste').value);break;
+    case 'idoit':doImport();break;
+    case 'copytsv':{
+      const ta=$('#tsv');ta.select();
+      (navigator.clipboard&&navigator.clipboard.writeText?navigator.clipboard.writeText(ta.value):Promise.reject()).then(()=>toast('Tableau copié'),()=>toast('Sélectionnez le texte puis utilisez Ctrl+C'));break}
+    case 'obadd':{const l=objectifs();l.push({from:S.sel>l[l.length-1].from?S.sel:addM(l[l.length-1].from,1),amount:l[l.length-1].amount});S.cfg.objectifs=l;persistCfg();render();break}
+    case 'obdel':{const l=objectifs();l.splice(+el.dataset.i,1);S.cfg.objectifs=l;persistCfg();render();break}
+    case 'mandadd':mandAdd();break;
+    case 'manddel':{const n=el.dataset.n;askConfirm('Retirer '+n+' de la liste ? Les dossiers déjà saisis gardent ce nom.',()=>{S.cfg.mands=MANDATAIRES.filter(m=>m.n!==n);MANDATAIRES=S.cfg.mands;persistCfg();render()},'Retirer');break}
+    case 'ratesreset':askConfirm('Rétablir tous les taux d\'origine ?',()=>{S.cfg.rates={};S.R=Object.assign({},DEF_RATES);persistCfg();render();toast('Barèmes rétablis')},'Rétablir');break;
+  }
+}
+document.addEventListener('click',e=>{
+  if(e.target.id==='modal'&&!$('#dform')){closeModal();return}
+  const t=e.target.closest('[data-act]');if(!t||t.tagName==='INPUT')return;
+  act(t.dataset.act,t);
+});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('#modal').hidden)closeModal();if(e.key==='Enter'&&e.target&&e.target.id==='mandNew'){e.preventDefault();mandAdd()}});
+document.addEventListener('submit',e=>{if(e.target.id==='dform'){e.preventDefault();saveForm(false)}});
+document.addEventListener('input',e=>{
+  const t=e.target;
+  if(t.dataset&&t.dataset.bind&&S.F&&t.type!=='checkbox'&&t.tagName!=='SELECT'){S.F[t.dataset.bind]=t.value;updatePreview()}
+  if(t.id==='fQ'){S.q=t.value;$('#dl').innerHTML=listHTML()}
+  if(t.id==='adjV'){
+    const p=$('#adjP'),d=p&&S.dossiers.find(x=>x.id===p.dataset.id),v=parseNum(t.value);
+    p.innerHTML=d&&v!=null&&v>=0&&d.montant>0?(v>0?'Récurrence mensuelle après ajustement : <b>'+eur(r2(d.rec*v/d.montant))+'</b>':'Plus de récurrence à partir de ce mois.'):'<span class="muted">Indiquez le nouveau versement : 0 pour des versements arrêtés.</span>';
+  }
+});
+document.addEventListener('change',e=>{
+  const t=e.target;
+  if(t.dataset&&t.dataset.bind&&S.F){
+    const k=t.dataset.bind;
+    S.F[k]=t.type==='checkbox'?t.checked:t.value;
+    if(k==='shared'&&t.checked&&!S.F.sh)S.F.sh=String(S.R.share_def).replace('.',',');
+    if(k==='three'&&t.checked&&!S.F.sh2){
+      const v=parseNum(S.F.sh);
+      if(v==null||v===S.R.share_def){S.F.sh='33,34';S.F.sh2='33,33'}
+      else if(v>0&&v<100)S.F.sh2=String(r2((100-v)/2)).replace('.',',');
+    }
+    if(k==='shared'||k==='mand'||k==='pcap'||k==='three'||k==='mand2'){
+      $('#modal').innerHTML=formHTML();updatePreview();
+      const a=k==='shared'?$('#fMand'):k==='mand'?($('#fMandAutre')||$('#fSh')):k==='three'?$('#fMand2'):k==='mand2'?($('#fMand2Autre')||$('#fSh2')):$('#dform input[data-bind=pcap]');if(a)a.focus();
+    }
+    else if(k==='type'){if(!S.F.id&&!S.F.prevu)S.F.paye=!!TYPES[S.F.type].manual;$('#modal').innerHTML=formHTML();updatePreview();const s=$('#fType');if(s)s.focus()}
+    else if(k==='fe'){$('#modal').innerHTML=formHTML();updatePreview();const a=$('#fFe');if(a)a.focus()}
+    else if(k==='senior'){$('#modal').innerHTML=formHTML();updatePreview();const a=$('#fAge');if(a)a.focus()}
+    else updatePreview();
+    return;
+  }
+  if(t.id==='fAll'){S.all=t.checked;$('#dl').innerHTML=listHTML()}
+  if(t.id==='fPend'){S.pend=t.checked;$('#dl').innerHTML=listHTML()}
+  if(t.dataset&&t.dataset.pay){
+    const i=S.dossiers.findIndex(x=>x.id===t.dataset.pay);
+    if(i>=0){
+      const d=Object.assign({},S.dossiers[i]);
+      if(t.checked){delete d.paye;d.dcom=todayYM()}else{d.paye=false;delete d.dcom}
+      S.dossiers[i]=d;
+      persistMonth(d.mois);
+      if(S.tab==='dossiers'&&$('#dl'))$('#dl').innerHTML=listHTML();else render();
+      toast(t.checked?'Signature de '+d.nom+' commissionnée : elle compte désormais dans vos commissions':'Signature de '+d.nom+' remise en attente de commission');
+    }
+    return;
+  }
+  if(t.id==='iFile'&&t.files&&t.files[0])readFile(t.files[0]);
+  if(t.name==='imode'&&S.imp)S.imp.mode=t.value;
+  if(t.dataset&&t.dataset.mandh!=null){const m=MANDATAIRES.find(x=>x.n===t.dataset.mandh);if(m){m.h=t.checked?1:0;S.cfg.mands=MANDATAIRES;persistCfg()}return}
+  if(t.dataset&&t.dataset.rate){
+    const k=t.dataset.rate,v=parseNum(t.value);
+    if(v==null||v<0||((k==='pcap'||k==='share_def')&&v>100)){toast('Taux non valide');t.value=FN.format(S.R[k]);return}
+    S.cfg.rates[k]=v;S.R[k]=v;t.value=FN.format(v);persistCfg();
+  }
+  if(t.dataset&&t.dataset.ob){
+    const l=objectifs(),i=+t.dataset.i,o=l[i];if(!o)return;
+    if(t.dataset.ob==='a'){const v=parseNum(t.value);if(v==null||v<0){toast('Montant non valide');t.value=FN.format(o.amount);return}o.amount=v}
+    else{
+      const row=t.closest('tr');
+      const m=+row.querySelector('[data-ob=m]').value,y=+row.querySelector('[data-ob=y]').value;o.from=ym(y,m);
+    }
+    S.cfg.objectifs=l;persistCfg();render();
+  }
+});
+/* Info-bulle du graphique */
+const tip=$('#tip');
+function showTip(el){
+  tip.textContent=el.dataset.tip;tip.classList.add('on');
+  const r=el.getBoundingClientRect(),w=tip.offsetWidth,h=tip.offsetHeight;
+  let x=r.left+r.width/2-w/2;x=Math.max(8,Math.min(innerWidth-w-8,x));
+  let y=r.top-h-8;if(y<8)y=r.bottom+8;
+  tip.style.left=x+'px';tip.style.top=y+'px';
+}
+document.addEventListener('pointerover',e=>{const c=e.target.closest&&e.target.closest('.col');if(c)showTip(c)});
+document.addEventListener('pointerout',e=>{if(e.target.closest&&e.target.closest('.col'))tip.classList.remove('on')});
+document.addEventListener('focusin',e=>{const c=e.target.closest&&e.target.closest('.col');if(c)showTip(c)});
+document.addEventListener('focusout',()=>tip.classList.remove('on'));
+
+render();
+initStore();
+</script>
+</body>
+</html>
